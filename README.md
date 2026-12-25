@@ -57,7 +57,6 @@ Here below some early result of measurement from the system.
 
 ![pic1](images/avg_readingsVScurrent.png)
 
+## License
 
-
-
-
+Code: [MIT](LICENSE). Hardware design files and documentation: [CERN-OHL-P-2.0](LICENSE-HARDWARE).

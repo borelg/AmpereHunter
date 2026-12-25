@@ -1,4 +1,4 @@
-* Ampere Hunter v2: range switch-up during a 1 uA -> 500 mA load step
+* Ampere Hunter v2: 1 uA -> 500 mA -> 1 uA load cycle with range switching
 * Run: ngspice -b sim/range_switch.cir
 * Generic device models: use for feasibility, not for final component selection.
 .model DCLAMP D(Is=7n N=1.8 Rs=0.04 Cjo=15p Tt=4u)
@@ -20,24 +20,34 @@ RD1 c0 c1 100
 T1  c1 out c2 out Z0=100 TD=1.3u
 RD2 c2 out 100
 RP  vcc co 1k
-S1  co out out c2 SWC
+S1  co out c2n out SWC
+BN  c2n out V = -V(c2,out)
 
-* Gate hold: keeps M1 on until firmware takes over
-DH g_in g DSIG
-RJ co g_in 1m
+* Diode-OR into the gate; RB and the gate capacitance bridge the gap until
+* firmware asserts HOLD through the second comparator half (150 us to 1.2 ms)
+D2 co g DSIG
+VH hold out PWL(0 0 150u 0 151u 3.3 1200u 3.3 1201u 0)
+S2 ch out c3 out SWC
+BH c3 out V = V(hold,out) > 1.65 ? -1 : 0
+RP2 vcc ch 1k
+D3 ch g DSIG
 RB g out 100k
 
 * Target: 1 uF decoupling and load step
 CD  out esr 1u
 RE  esr 0 0.02
-IL  out 0 PWL(0 1u 100u 1u 101u 500m 400u 500m)
+IL  out 0 PWL(0 1u 100u 1u 101u 500m 1000u 500m 1001u 1u)
 
 .options method=gear reltol=1e-4
 .control
-tran 0.05u 400u 0 0.05u
+tran 0.05u 5m 0 0.1u
 let drop = v(in)-v(out)
-meas tran peak_drop max drop from=100u to=400u
-meas tran settled_drop find drop at=300u
-meas tran time_above_100mV trig drop val=0.1 rise=1 targ drop val=0.1 fall=last
+let gate = v(g)-v(out)
+meas tran peak_drop max drop from=100u to=1000u
+meas tran time_above_100mV trig drop val=0.1 rise=1 targ drop val=0.1 fall=1
+meas tran later_max_drop max drop from=110u to=1000u
+meas tran min_gate_during_load min gate from=105u to=1000u
+meas tran gate_after_release find gate at=4.9m
+meas tran final_drop find drop at=4.9m
 .endc
 .end

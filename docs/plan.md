@@ -32,21 +32,34 @@ The HX711 has excellent resolution but samples at 10 or 80 SPS, so it misses the
 
 ## Architecture
 
-```
- supply + ── IN ──┬──[ 50 Ω ]──┬── MID ──[ 0.05 Ω ]── OUT ── target +
-                  ├──►|────────┤                       │
-                  │  1N4007    │                       └── meter ground
-                  └─ MOSFET ───┘
-                      ▲ gate
-        LM393 comparator (fast on) + ESP32-S3 (hold / off)
+![Schematic](img/schematic.svg)
 
- IN, MID, OUT ──► ADS1256 ──SPI──► ESP32-S3 ──► isolated USB or Wi-Fi ──► PC
-```
+The schematic is a proposal and has not been built. Net labels with the same name are connected.
 
 - **Low range (MOSFET off):** measured across both shunts, up to about 1.2 mA.
 - **High range (MOSFET on):** measured across the 0.05 Ω shunt only, up to 1 A. MOSFET resistance therefore does not affect the reading.
-- **Wake-up protection:** the diode carries a sudden load immediately, the comparator turns the MOSFET on within microseconds, and firmware then holds it on. Firmware alone decides when to return to the low range.
-- **Floating meter:** the meter ground is the OUT node, so the ADC inputs stay near its ground at any target voltage. The meter must therefore be isolated from the PC, through a USB isolator or by using a battery and Wi-Fi. **A direct USB connection can short the shunt or the target supply.**
+- **Wake-up protection:** the diode carries a sudden load immediately, comparator U1A turns the MOSFET on within microseconds, and firmware then keeps it on through U1B (HOLD). WAKE tells the firmware that a switch has happened. Releasing HOLD returns to the low range.
+- **Fail-safe:** at power-up the default is the high range, so the target is always powered. If the firmware stops, U1A still protects the target.
+- **Floating meter:** the meter ground is the OUT node, so the ADC inputs stay near its ground at any target voltage. The meter must therefore be isolated from the PC, through a USB isolator or by using a battery and Wi-Fi. **A direct USB connection can short the shunt or the target supply.** Because of this ground choice, the meter cannot read the target voltage; the user enters it for energy calculations.
+
+### Power
+
+The meter is powered from the PC through the USB isolator module, which provides an isolated 5 V supply. The target keeps its own supply, so its current is never drawn through the meter's USB port.
+
+USB power adds noise. Each path has a specific countermeasure:
+
+| Noise path | Countermeasure |
+|---|---|
+| Ground loop through the PC | removed by the isolator |
+| Ripple from the isolated converter (tens of kHz and above) | L1/C3 filter (about 1.6 kHz corner), ADC digital filter |
+| Current coupled through the converter's isolation capacitance | input filter, decoupling on the target, averaging over whole mains cycles |
+| Radio bursts from the ESP32 | radio off in USB mode |
+
+The third path matters most in the low range. With an assumed 60 pF of isolation capacitance and an ungrounded laptop charger floating at 115 V AC, about 2 µA RMS of 50 Hz current can flow through the shunt. It averages to zero over 20 ms but is visible in raw samples. Grounding the target supply's negative terminal to the PC's earth reduces it.
+
+A power bank with Wi-Fi is the low-noise alternative and the reference for judging USB noise. Milestone 1 compares both.
+
+Take the 5 V for the ADC from the isolator, not from the ESP32 board's 5V pin: many boards have a series diode that lowers it below the 4.75 V the ADS1256 needs.
 
 ### Expected performance
 
@@ -74,7 +87,7 @@ A 3.3 V target steps from 1 µA to 500 mA with 1 µF of local decoupling:
 
 With 10 µF of decoupling, the lowest voltage in the selected circuit rises to 3.11 V. The clamp must be a silicon diode: in simulation, a Schottky diode added 0.5 to 2.7 % error in the low range, against less than 0.01 % for the 1N4007 model.
 
-Reproduce the selected case with `ngspice -b sim/range_switch.cir`. Models are generic and exclude wiring inductance.
+The simulation also covers the return to the low range, where 1 µA reads correctly again. Reproduce the selected case with `ngspice -b sim/range_switch.cir`. Models are generic and exclude wiring inductance.
 
 ## Bill of materials (draft)
 
@@ -82,9 +95,10 @@ Reproduce the selected case with `ngspice -b sim/range_switch.cir`. Models are g
 |---|---|
 | ESP32-S3 development board with native USB | control and streaming |
 | ADS1256 module (5 V supply, 2.5 V reference) | measurement |
-| LM393 comparator, module or DIP | fast range switching |
+| LM393 dual comparator, DIP-8 | fast range switching |
 | Logic-level N-MOSFET, TO-220 (e.g. IRLZ44N) | low-range bypass |
-| ADuM3160 USB isolator module | isolation from the PC |
+| ADuM3160 USB isolator module with isolated 5 V output | isolation and power from the PC |
+| 100 µH inductor (≥ 200 mA), 100 µF and 100 nF capacitors | ADC supply filter |
 | 50 Ω 0.1 % resistor (or 2 × 100 Ω in parallel) | low-range shunt |
 | 0.05 Ω 1 % resistor, 1 W or more | high-range shunt |
 | 1N4007, 2 × 1N4148, assorted resistors and capacitors | clamp, gate hold, filtering |
@@ -104,7 +118,7 @@ Each milestone is one or more pull requests. Work stops for review if an exit cr
 
 | # | Deliverable | Exit criterion |
 |---|---|---|
-| 1 | ADC bring-up: ESP32-S3 + ADS1256, inputs shorted | 30 kSPS for 10 min with no lost samples; noise ≤ 3 µV RMS |
+| 1 | ADC bring-up: ESP32-S3 + ADS1256, inputs shorted | 30 kSPS for 10 min with no lost samples; noise ≤ 3 µV RMS on USB power, compared with a power bank |
 | 2 | Analog front end on perfboard, wiring guide | 1 µA to 500 mA step without resetting an ESP32 target; time above 100 mV drop ≤ 10 µs |
 | 3 | Auto-ranging firmware and calibration | ≤ 2 % error from 10 µA to 1 A and ≤ 200 nA below 10 µA, averaged over 100 ms, against a reference meter |
 | 4 | Protocol, Python library, CLI, live plot | scripted capture and charge report in a CI job |
@@ -125,7 +139,10 @@ Each milestone is one or more pull requests. Work stops for review if an exit cr
 
 [open-power-profiler](https://github.com/Guiimartinho/open-power-profiler) describes a PPK2-class design at 100 kSPS on a Raspberry Pi Pico 2, and [CurrentRanger](https://lowpowerlab.com/currentranger) is an established auto-ranging meter. Ampere Hunter focuses on a build that needs only modules and hand wiring.
 
-## Open decisions
+## License
 
-1. **License.** The repository has none, so others cannot legally reuse the design. Proposal: MIT for code, CERN-OHL-P-2.0 for hardware.
-2. **First release scope.** Proposal: ampere meter mode only, with source mode in Milestone 6.
+Code is released under [MIT](../LICENSE). Hardware design files and documentation (`docs/`, `sim/`) are released under [CERN-OHL-P-2.0](../LICENSE-HARDWARE).
+
+## Open decision
+
+First release scope. Proposal: ampere meter mode only, with source mode in Milestone 6.
