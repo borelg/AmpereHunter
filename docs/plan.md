@@ -6,14 +6,21 @@
 
 An open-source current profiler that approaches the Nordic Power Profiler Kit II (PPK2) and that anyone can build from ready-made modules, a few common components and hand-soldered wires. **No custom PCB.**
 
-| | PPK2 ([Nordic](https://www.nordicsemi.com/Products/Development-hardware/Power-Profiler-Kit-2)) | v1 (today) | v2 target |
+| | PPK2 | v1 (today) | v2 target |
 |---|---|---|---|
 | Range | 200 nA to 1 A | up to ±80 mA | 200 nA to 1 A |
 | Sample rate | 100 kSPS | about 10 SPS | 30 kSPS |
-| Ranging | automatic | single range | automatic, 2 ranges |
-| Ampere meter mode | yes | yes | yes |
-| Source mode | 0.8 to 5 V | no | later milestone |
+| Ranging | automatic, 5 ranges | single range | automatic, 2 ranges |
+| Resolution or noise, below 50 µA | 0.2 µA | not characterized | about 0.035 µA RMS per sample |
+| Resolution or noise, 1.2 to 5 mA | 5 µA | not characterized | about 35 µA RMS per sample |
+| Resolution or noise, 50 mA to 1 A | 1000 µA | out of range above 80 mA | about 35 µA RMS per sample |
+| Accuracy, average current | ±10 % up to 50 mA, ±15 % above | not characterized | ≤ 2 % from 10 µA, after calibration |
+| Digital inputs | 8 | none | not planned for the first release |
+| Source mode | 0.8 to 5 V, up to 1 A | no | later milestone |
+| Isolated from the PC | not specified in the sources used | no | yes |
 | Automation | desktop app | raw text stream | documented protocol, Python library and CLI |
+
+PPK2 figures come from the [product page](https://www.nordicsemi.com/Products/Development-hardware/Power-Profiler-Kit-2) and [user guide v1.0.1](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/7735/PPK2_User_Guide.pdf). PPK2 resolution and v2 noise are different measures, so compare them only as orders of magnitude. The PPK2 is better between about 1.2 and 5 mA.
 
 The sample rate is the main gap. At 30 kSPS the device resolves events of roughly 100 µs and longer. It will not show the shape of shorter pulses.
 
@@ -91,17 +98,28 @@ The simulation also covers the return to the low range, where 1 µA reads correc
 
 ## Bill of materials (draft)
 
-| Part | Purpose |
-|---|---|
-| ESP32-S3 development board with native USB | control and streaming |
-| ADS1256 module (5 V supply, 2.5 V reference) | measurement |
-| LM393 dual comparator, DIP-8 | fast range switching |
-| Logic-level N-MOSFET, TO-220 (e.g. IRLZ44N) | low-range bypass |
-| ADuM3160 USB isolator module with isolated 5 V output | isolation and power from the PC |
-| 100 µH inductor (≥ 200 mA), 100 µF and 100 nF capacitors | ADC supply filter |
-| 50 Ω 0.1 % resistor (or 2 × 100 Ω in parallel) | low-range shunt |
-| 0.05 Ω 1 % resistor, 1 W or more | high-range shunt |
-| 1N4007, 2 × 1N4148, assorted resistors and capacitors | clamp, gate hold, filtering |
+Prices are Amazon Italy listings seen through a web search in December 2026, VAT included. They change often.
+
+| Part | Qty | Purpose | Price |
+|---|---|---|---|
+| ESP32-S3 development board with native USB | 1 | control and streaming | €13.99 |
+| ADS1256 module (5 V supply, 2.5 V reference) | 1 | measurement | €19.99 (seen: €13.49 to €29.54) |
+| ADuM3160 USB isolator module with isolated 5 V output | 1 | isolation and power from the PC | €13.99 (seen: €10.90 to €23.03) |
+| IRLZ44N logic-level N-MOSFET, TO-220 | 1 | low-range bypass | €1.80 |
+| LM393 dual comparator, DIP-8 | 1 | fast range switching | €3.50 (pack of 10) |
+| 1N4007 and 1N4148 diodes | 1 + 2 | clamp and gate drive | €5.79 (assortment) |
+| Metal-film resistors, 1 %: 5 × 100 Ω, 3 × 1 kΩ, 3 × 10 kΩ, 20 kΩ, 82 kΩ, 2 × 100 kΩ | 15 | low-range shunt (2 × 100 Ω in parallel), filters, logic | €2.85 (assortment) |
+| 0.05 Ω resistor, 1 W or more | 1 | high-range shunt | about €5 (estimate) |
+| 100 µH inductor, 200 mA or more | 1 | ADC supply filter | about €5 (estimate) |
+| Capacitors: 100 µF, 100 nF, 2 × 10 nF film | 4 | filters | about €6 (estimate) |
+| Perfboard, wire, terminals | | assembly | about €6 (estimate) |
+| **Total, buying full packs** | | | **about €84** |
+
+The three modules account for €48. A builder who already has common components spends about €55.
+
+The PPK2 was not found on Amazon Italy. Other European distributors list it from about €94 to €141 including VAT. **A single v2 unit is therefore only slightly cheaper than a PPK2 at its lowest price.** The project's main value is that it is open, repairable and scriptable.
+
+Check that the resistor assortment includes 20 kΩ and 82 kΩ. Shunt tolerance is corrected by calibration, so stability with temperature matters more than initial accuracy.
 
 Avoid MOSFET modules with an optocoupler: they switch too slowly. Parts are final only after Milestone 1.
 
@@ -110,7 +128,7 @@ Avoid MOSFET modules with an optocoupler: they switch too slowly. Parts are fina
 - **Firmware:** interrupt-driven ADC reads, buffered streaming, and a range flag on every sample. Samples taken while the range changes are marked, never hidden.
 - **Transport:** USB is primary. Wi-Fi is the cable-free option. Bluetooth LE is limited to decimated data and is not planned for the first release.
 - **Automation:** a versioned, documented protocol from day one, with a Python library and CLI for start, stop, trigger, markers, statistics and CSV export. This makes the device usable in CI.
-- **Calibration:** zero offset plus one known current per range, stored on the device.
+- **Calibration:** zero offset plus one known current per range, stored on the device. The reference is a multimeter, because the PPK2's ±10 to 15 % accuracy cannot verify a 2 % target. The PPK2 is the reference for waveforms and charge over time.
 
 ## Milestones
 
@@ -120,7 +138,7 @@ Each milestone is one or more pull requests. Work stops for review if an exit cr
 |---|---|---|
 | 1 | ADC bring-up: ESP32-S3 + ADS1256, inputs shorted | 30 kSPS for 10 min with no lost samples; noise ≤ 3 µV RMS on USB power, compared with a power bank |
 | 2 | Analog front end on perfboard, wiring guide | 1 µA to 500 mA step without resetting an ESP32 target; time above 100 mV drop ≤ 10 µs |
-| 3 | Auto-ranging firmware and calibration | ≤ 2 % error from 10 µA to 1 A and ≤ 200 nA below 10 µA, averaged over 100 ms, against a reference meter |
+| 3 | Auto-ranging firmware and calibration | ≤ 2 % error from 10 µA to 1 A and ≤ 200 nA below 10 µA, averaged over 100 ms, against a multimeter of 0.5 % accuracy or better |
 | 4 | Protocol, Python library, CLI, live plot | scripted capture and charge report in a CI job |
 | 5 | Build guide, enclosure, comparison with a PPK2 | an independent builder reproduces the device from the guide |
 | 6 | Source mode using a programmable supply module | 0.8 to 5 V set from the PC |
