@@ -14,6 +14,8 @@ Consumption measurement is very important, especially if you plan to run your sy
 The target of the project is to put together something very simple that might provide guidance in the evaluation of the battery life.
 The simplicity of the implementation introduces errors and inacuracies, but I hope that with the mutual contribution of who is interested the system can be improved over time.
 
+> **Next version:** the plan for a faster, auto-ranging Ampere Hunter is in [docs/plan.md](docs/plan.md).
+
 ## Hardware
 
 When it comes to the components, the idea is to exploit as much as possible commercial components that are available on the most wellknown marketplaces.
