@@ -59,15 +59,7 @@
     "netclass_patterns": [
       {
         "netclass": "Power",
-        "pattern": "VUSB"
-      },
-      {
-        "netclass": "Power",
-        "pattern": "EXT"
-      },
-      {
-        "netclass": "Power",
-        "pattern": "SEL"
+        "pattern": "SUPPLY"
       },
       {
         "netclass": "Power",

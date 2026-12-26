@@ -9,7 +9,6 @@ F1,1,1.1A PTC,Fuse_1812_4532Metric_Pad1.30x3.40mm_HandSolder
 J1,1,SUPPLY IN,JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical
 J2,1,TARGET OUT,JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical
 J3,1,LOGIC,PinHeader_1x09_P2.54mm_Horizontal
-JP1,1,SOURCE,PinHeader_2x03_P2.54mm_Vertical
 K1,1,TLP3543A,DIP-6_W7.62mm
 R1,1,0.15R,R_2512_6332Metric_Pad1.40x3.35mm_HandSolder
 R2,1,220,R_0805_2012Metric_Pad1.20x1.40mm_HandSolder

@@ -25,7 +25,7 @@ XL, XR, YB = 10.2, 25.44, 33.2  # RP2040-Zero pin columns and first row; its pin
 L = [f"L{i}" for i in range(8)]
 G = [f"GP{i}" for i in range(8)]
 zero_left = {str(1 + i): (G + [None])[i] for i in range(9)}            # GP0 to GP8
-zero_right = dict(zip("123456789", ["VUSB", "GND", "3V3", None, None, "SCL", "SDA", "SWITCH", None]))
+zero_right = dict(zip("123456789", [None, "GND", "3V3", None, None, "SCL", "SDA", "SWITCH", None]))
 
 # ref: (library, footprint, value, x, y, rotation, {pad: net})
 PARTS = {
@@ -38,11 +38,9 @@ PARTS = {
             {"4": L[0], "3": L[1], "2": L[2], "1": L[3], "5": G[0], "6": G[1], "7": G[2], "8": G[3]}),
     "RN2": ("Resistor_SMD", "R_Array_Convex_4x0603", "4x1k", 14.5, 19, 0,
             {"4": L[4], "3": L[5], "2": L[6], "1": L[7], "5": G[4], "6": G[5], "7": G[6], "8": G[7]}),
-    "J1": ("Connector_JST", "JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical", "SUPPLY IN", 9, 3.7, 0, {"1": "EXT", "2": "GND"}),
-    "J2": ("Connector_JST", "JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical", "TARGET OUT", 17.5, 3.7, 0, {"1": "TARGET", "2": "GND"}),
-    "JP1": ("Connector_PinHeader_2.54mm", "PinHeader_2x03_P2.54mm_Vertical", "SOURCE", 24.8, 6, 90,
-            {"1": "VUSB", "3": "EXT", "5": "3V3", "2": "SEL", "4": "SEL", "6": "SEL"}),
-    "F1": ("Fuse", "Fuse_1812_4532Metric_Pad1.30x3.40mm_HandSolder", "1.1A PTC", 36, 3.2, 0, {"1": "SEL", "2": "IN+"}),
+    "J1": ("Connector_JST", "JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical", "SUPPLY IN", 26.5, 3.7, 0, {"1": "SUPPLY", "2": "GND"}),
+    "J2": ("Connector_JST", "JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical", "TARGET OUT", 12, 3.7, 0, {"1": "TARGET", "2": "GND"}),
+    "F1": ("Fuse", "Fuse_1812_4532Metric_Pad1.30x3.40mm_HandSolder", "1.1A PTC", 36, 3.2, 0, {"1": "SUPPLY", "2": "IN+"}),
     "D1": ("Diode_SMD", "D_SMB", "SMBJ5.0A", 36, 8.3, 180, {"1": "IN+", "2": "GND"}),
     "C1": ("Capacitor_THT", "CP_Radial_D10.0mm_P5.00mm", "470uF", 42.8, 16.6, 180, {"1": "IN+", "2": "GND"}),
     "U1": ("Package_SO", "VSSOP-10_3x3mm_P0.5mm", "INA228", 31.5, 15.6, 270,
@@ -55,15 +53,14 @@ PARTS = {
     "R6": ("Resistor_SMD", "R_0805_2012Metric_Pad1.20x1.40mm_HandSolder", "2.2k", 21, 23, 0, {"1": "SDA", "2": "3V3"}),
 }
 HOLES = [(3, 3), (43, 3), (3, 33), (43, 33)]
-POWER = ["VUSB", "EXT", "SEL", "IN+", "IN-", "TARGET"]
+POWER = ["SUPPLY", "IN+", "IN-", "TARGET"]
 LABELS = [  # text, x, y, size
-    ("+SUPPLY-", 11.2, 8.4, .8), ("+TARGET-", 19, 8.4, .8),
-    ("5V", 24.6, 8.6, .8), ("EXT", 27.2, 8.6, .8), ("3V3", 30, 8.6, .8), ("AH v2", 42, 24.3, 1),
+    ("+TARGET-", 13.3, 8.4, .8), ("+SUPPLY-", 27.8, 8.4, .8), ("AH v2", 42, 24.3, 1),
 ] + [(str(i), 6.9, 28.4 - 2.54 * i, .9) for i in range(8)] + [("G", 6.9, 8.08, .9)]
 BACK_LABELS = [
     ("AMPERE", 39, 6.4, 1.3), ("HUNTER v2", 39, 8.6, 1.3), ("borelg/AmpereHunter", 38.7, 10.8, .8),
     ("CERN-OHL-P-2.0", 39.5, 20.4, .8), ("UNTESTED", 39.5, 22.2, .9), ("PROTOTYPE", 39.5, 24, .9),
-    ("LOGIC: 3.3 V MAX", 12.4, 8.5, .8)]
+    ("LOGIC: 3.3 V MAX", 12.4, 8.5, .8), ("SUPPLY: 5 V MAX", 27, 8.5, .8)]
 REFS = {"C2": (28.3, 14.7), "F1": (36, 3.2), "D1": (36, 8.3), "C1": (44, 22.6), "K1": (32.2, 28.5), "R1": (31.5, 22.1),
         "U1": (34.4, 12.6)}
 

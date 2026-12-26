@@ -6,7 +6,7 @@
 
 **One sensor chip replaces the whole analog circuit.** The INA228 combines a precision amplifier and a 20-bit converter, and measures in the target's positive wire. One range covers everything from sleep to 1 A.
 
-**One USB-C cable, one connector to the target.** The base board is an RP2040-Zero. Its own USB-C port carries data to the PC and power for the profiler and the target.
+**Three connections.** The RP2040-Zero's own USB-C port goes to the PC, for data and to power the profiler. An external source connects to J1, and the target to J2. The target is never powered from the PC, so its current is not limited by a USB port or by the RP2040-Zero's small regulator.
 
 There are two versions of the same circuit, and they run the same firmware:
 
@@ -29,7 +29,6 @@ There are two versions of the same circuit, and they run the same firmware:
 
 | Part | Job |
 |---|---|
-| JP1 | a removable cap on one of three positions chooses what powers the target: 5V (from USB), 3V3 (from USB) or EXT (the supply on J1) |
 | F1, D1 | protect against short circuits, reversed wires and excess voltage |
 | C1 | supplies short current peaks and filters noise |
 | R1 | converts current to voltage: 1 A gives 0.15 V |
@@ -46,8 +45,8 @@ The PCB splits RN1 into two parts and adds what the sensor module already contai
 
 ### Connecting the target
 
-1. Connect J2 to the target's supply pins: its 5 V pin with JP1 on 5V, or its 3.3 V pin with JP1 on 3V3. **Check JP1 first: 5 V on a 3.3 V pin can destroy the target.**
-2. For low sleep readings, use the 3.3 V pin. The 5 V pin also measures the target board's own regulator.
+1. Connect a clean source to J1: a battery, or an adjustable supply set to the target's voltage. **Check the voltage first: 5 V on a 3.3 V pin can destroy the target.**
+2. Connect J2 to the target. For low sleep readings, use its 3.3 V pin with a source of about 3.3 V. The 5 V pin also measures the target board's own regulator.
 3. **If the target is also connected to the PC by USB, that cable must not supply 5 V.** Use a data-only adapter that blocks power. Otherwise the target takes its current from the cable and the reading is wrong. Some boards may need 5 V present for their USB to work; this is tested in Milestone 2.
 
 ## Perfboard version
@@ -130,7 +129,7 @@ Noise and offset figures come from the [INA228 datasheet](https://www.ti.com/lit
 
 | Board | Fit | Decision |
 |---|---|---|
-| **RP2040-Zero** | USB-C, 18 × 23.5 mm, two for €9 on Amazon Italia; exact timing for logic inputs; 5 V and 3.3 V outputs | **selected** |
+| **RP2040-Zero** | USB-C, 18 × 23.5 mm, two for €9 on Amazon Italia; exact timing for logic inputs | **selected** |
 | Arduino Nano ESP32 | about €22; larger; less suited to exact logic timing | rejected |
 | Arduino Nano RP2040 Connect | very good timing for logic inputs | rejected: [discontinued](https://docs.arduino.cc/tutorials/nano-rp2040-connect/rp2040-01-technical-reference/) |
 | Raspberry Pi Pico 2 | very good timing for logic inputs | rejected: no USB-C |
@@ -150,8 +149,8 @@ Prices come from web searches in December 2026. **Order only the Milestone 1 par
 | 8 × 1 kΩ isolated resistor network, DIP-16, and 220 Ω resistor | about €2 (estimate) | |
 | 1.1 A PTC, P6KE6.8A, 470 µF | about €3 (estimate) | |
 | Perfboard, 5 × 7 cm | about €2 (estimate) | |
-| Headers, sockets, terminals, jumper, wire | about €8 (estimate) | |
-| **Total** | **about €54**, without shipping | |
+| Headers, sockets, terminals, wire | about €8 (estimate) | |
+| **Total** | **about €54**, without shipping and the target's power source | |
 
 This is within the €80 limit (B2). An Italian seller for the switch and the 0.15 Ω resistor is not confirmed. Two 0.3 Ω resistors in parallel also give 0.15 Ω. The PCB version has not been priced.
 
@@ -175,7 +174,7 @@ Most modules carry a 0.015 Ω shunt, which is ten times too small for this use.
 | # | Work | Done when |
 |---|---|---|
 | 1 | **Sensor test:** RP2040-Zero, INA228 module and R1 | 10 kSPS for 10 minutes with no undetected loss (M3); measured noise and drift support M1 and M2 |
-| 2 | **Complete shield:** protection, switch, built-in supply, logic inputs | M4, S1 to S5, U1, L1 and L2 pass; recommended sources tested |
+| 2 | **Complete shield:** protection, switch, logic inputs | M4, S1 to S5, U1, L1 and L2 pass; recommended sources tested |
 | 3 | **PC software:** library, phase reports, export, plot | P1 to P5 pass |
 | 4 | **Build guide and outside test** | three outside people build it; first release |
 | 5 | **Custom PCB** | draft corrected after Milestone 2; one board built and tested; files ready to order |
@@ -187,8 +186,6 @@ Most modules carry a 0.015 Ω shunt, which is ten times too small for this use.
 | Real noise or drift is worse than calculated | tested first, with three parts, before anything else is bought |
 | I2C cannot sustain 10 kSPS. The RP2040 supports up to 1 MHz, but wiring may limit it | tested in Milestone 1; stronger pull-up resistors or a lower sampling rate if needed |
 | K1 leaks or conducts imperfectly at microampere currents | tested in Milestone 2; it sits after R1, so it cannot change the reading's scale |
-| USB power is too low for Wi-Fi peaks (S2). The 3.3 V output is shared with the RP2040-Zero, and its limit may vary between sellers | C1 covers short peaks; otherwise use the target's 5 V pin or an external source |
-| Charging C1 when the USB cable is plugged in briefly overloads the port | tested in Milestone 2; a smaller C1 if needed |
 | The target draws current through its own USB cable | power-blocking adapter; the software warns when readings look implausible |
 
 ## License

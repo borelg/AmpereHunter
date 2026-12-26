@@ -51,18 +51,10 @@ def box(x, y, w, h, title, sub=""):
         text((x + w / 2, y + h - 1.2), sub, 10, ha="center")
 
 
-# Source selection
-terminal((-1, 2))
-wire((-1.1, 2), (-1.4, 2))
-tag((-1.4, 2), "5V", left=True)
+# External supply
 terminal((-1, 0))
+wire((-.9, 0), (.5, 0))
 text((-1.3, -.1), "J1 external supply +, 1.8 to 5 V", 11, "firebrick", "right")
-terminal((-1, -2))
-wire((-1.1, -2), (-1.4, -2))
-tag((-1.4, -2), "3V3", left=True)
-terminal((.4, 0))
-wire((-.9, 1.9), (.3, .08))
-text((-.4, 1.7), "JP1 source jumper", 11)
 
 # Power path: protection, sensor, switch, target
 part(e.Fuse, (.5, 0), (3.2, 0), "F1 1.1A PTC", "bottom")
@@ -96,18 +88,15 @@ gnd((22.8, -2.6))
 text((23.8, -2.7), "ground of J1, J2, J3", 11, "firebrick")
 
 # Base board
-box(8, -13, 14, 4, "A1 RP2040-ZERO", "USB-C to the PC: power and data")
+box(8, -13, 14, 4, "A1 RP2040-ZERO", "USB-C to the PC: data, and power for the profiler only")
 wire((11.5, -6), (11.5, -9))
 text((11.7, -8.7), "26 SDA, 27 SCL", 10)
 res((19.2, -9), (19.2, -5), "R2 220Ω", "bottom")
 wire((19.2, -5), (19.2, -1.6))
 text((18.9, -8.7), "15", 10, ha="right")
 text((21.8, -11), "3V3 out", 10, ha="right")
-text((21.8, -12.3), "5V out", 10, ha="right")
-wire((22, -12.2), (23.4, -12.2))
-tag((23.4, -12.2), "5V")
 wire((22, -10.9), (23.4, -10.9))
-tag((23.4, -10.9), "3V3")
+tag((23.4, -10.9), "3V3 for U1")
 text((8.2, -12), "0 to 7", 10)
 res((8, -11.9), (3, -11.9), "RN1  8 × 1k", "bottom")
 wire((3, -11.9), (1.3, -11.9))

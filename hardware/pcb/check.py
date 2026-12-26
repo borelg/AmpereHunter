@@ -26,8 +26,8 @@ print(f"{errors} errors, {missing} unconnected")
 
 
 # The 1 A path must be connected through tracks of at least 0.7 mm. The rule check cannot see this.
-WIDE = [("JP1.2", "F1.1"), ("JP1.4", "F1.1"), ("JP1.6", "F1.1"), ("F1.2", "D1.1"), ("D1.1", "C1.1"),
-        ("C1.1", "R1.1"), ("R1.2", "K1.4"), ("K1.6", "J2.1"), ("A1B.1", "JP1.1"), ("J1.1", "JP1.3")]
+WIDE = [("J1.1", "F1.1"), ("F1.2", "D1.1"), ("D1.1", "C1.1"), ("C1.1", "R1.1"), ("R1.2", "K1.4"),
+        ("K1.6", "J2.1")]
 
 
 def pad(name):

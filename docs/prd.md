@@ -1,6 +1,6 @@
 # Ampere Hunter v2: product requirements
 
-**Status:** version 1.2, 26 December 2026. Logic inputs now accept 3.3 V signals only, which removes two components. As in version 1.1, simplicity comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
+**Status:** version 1.3, 26 December 2026. The target is always powered from an external source: the built-in 3.3 V supply (S2) moved to a later release. Since version 1.2, logic inputs accept 3.3 V signals only. As in version 1.1, simplicity comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
 
 ## Summary
 
@@ -74,7 +74,6 @@ When firmware cannot be changed, phases can be separated by current level instea
 | L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 3.3 V signals |
 | L2 | Align logic and current | events match within 0.1 ms (one current sample) |
 | S1 | Accept any clean DC source for the target, with no specific model required | 1.8 to 5 V, up to 1 A for 1 minute; M1 to M4 hold with every recommended source |
-| S2 | Offer a built-in 3.3 V supply from the PC's USB port | an ESP32 transmits over Wi-Fi without a reset, with no other supply connected |
 | S3 | Recommend sources that are cheap and easy to find | at least two tested options sold by RS Italia or Amazon Italia: a battery, and a phone-sized adjustable supply that runs from a USB-C charger |
 | S4 | Switch target power from a script | power is fully cut even when the target and its supply are both connected to the PC |
 | S5 | Start and fail safely | target power is off at start-up, turns off on a short circuit, and survives a reversed supply |
@@ -86,13 +85,14 @@ When firmware cannot be changed, phases can be separated by current level instea
 | P5 | Show a simple live plot | current and logic channels on one time axis |
 | B1 | One base board and one perfboard shield; through-hole parts and ready-made modules only | built from the guide with no custom PCB |
 | B4 | Few parts | at most 20 components on the shield, not counting connectors |
-| B2 | Cost and effort | ≤ €80 including the base board and VAT, without the optional external supply; built in one weekend |
+| B2 | Cost and effort | ≤ €80 including the base board and VAT, without the external supply; built in one weekend |
 | B3 | Self-check and calibration without an oscilloscope | a guided script using a basic multimeter |
 | O1 | Everything open | code under MIT, hardware under CERN-OHL-P-2.0, documented USB protocol, free build tools, editable schematic |
 
 ### P1: second release
 
 - **Custom PCB option:** the same circuit, firmware and guide as the perfboard shield, with files ready to order. It follows once the perfboard version is proven, so that mistakes are not copied into a PCB.
+- **Built-in supply** for the target from the PC's USB port (formerly S2), so that small targets need no external source.
 - **Battery-life estimate** from a recorded cycle and a battery capacity.
 - **Comparison of two captures**, phase by phase.
 - **Ready-made example** for continuous integration.
@@ -146,7 +146,6 @@ The adjustable options also need a USB-C charger.
 - **U1 decides the circuit.** A USB cable gives the target and the PC a shared ground, so the profiler must measure in the positive wire. See the [technical plan](plan.md).
 - **A normal USB cable also powers the target.** Current arriving that way is invisible to the profiler. The guide must provide a tested way to keep the data connection without USB power, and the software should warn when the target appears to be powered from elsewhere.
 - **Cost:** the current circuit is estimated at €54 before delivery. An Italian seller for some parts is not confirmed.
-- **S2 needs proof.** Wi-Fi peaks may exceed what the PC's USB port and the base board can supply. A capacitor may be needed.
 - **Small adjustable supplies are electrically noisy.** They use switching converters, and [published ripple figures](https://www.elektormagazine.com/review/fnirsi-dps-150-portable-power-supply) depend on the charger. The shield needs an input filter, and each recommended model must be tested with it.
 - **A supply's own "off" may not be enough.** Some models, such as the [DPS-150](https://github.com/nerdmaennchen/opendps150), only disconnect the negative wire, which a USB connection can bypass. This is why S4 requires a switch on the shield.
 - **Development boards can hide sleep current.** Espressif [warns](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-guides/current-consumption-measurement-modules.html) that board circuits keep drawing power when the chip sleeps. The guide must explain this.
