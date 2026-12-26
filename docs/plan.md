@@ -6,7 +6,7 @@
 
 **One sensor chip replaces the whole analog circuit.** The INA228 combines a precision amplifier and a 20-bit converter, and measures in the target's positive wire. One range covers everything from sleep to 1 A.
 
-The shield has **nine components** plus connectors, soldered on perfboard. The base board is a Raspberry Pi Pico 2.
+The shield has **nine components** plus connectors, soldered on perfboard. The base board is an [Arduino Nano RP2040 Connect](https://store.arduino.cc/products/arduino-nano-rp2040-connect-with-headers). A Raspberry Pi Pico 2 is a cheaper alternative with a compatible chip.
 
 ## Circuit
 
@@ -20,7 +20,7 @@ The shield has **nine components** plus connectors, soldered on perfboard. The b
 | R1 | converts current to voltage: 1 A gives 0.15 V |
 | U1 | measures that voltage and the supply voltage |
 | K1 | connects or fully disconnects the target |
-| RN1 | protects the eight logic inputs |
+| U3 | accepts eight logic signals of 3.3 or 5 V and passes them to the board at 3.3 V |
 | U2, C2 | provide 3.3 V from USB |
 
 - **Shared ground:** supply, target, profiler and PC share one ground, so the target can stay connected to the PC (U1).
@@ -65,21 +65,34 @@ Noise and offset figures come from the [INA228 datasheet](https://www.ti.com/lit
 
 [ina228-current-profiler](https://github.com/KooroshTorabi/ina228-current-profiler) adds three switched shunts to the same chip. That is a possible later upgrade if 1 µA is not enough.
 
+## Base board
+
+| Board | Fit | Decision |
+|---|---|---|
+| **Arduino Nano RP2040 Connect** | programmable I/O samples all logic inputs with exact timing; plugs into perfboard | **selected** |
+| Raspberry Pi Pico 2 | same programmable I/O, about €15 cheaper | supported alternative |
+| Arduino Nano ESP32 | fast enough, but needs different firmware | not selected |
+| Arduino UNO R4 and Nano R4 | 5 V logic needs about 4 V for a reliable high level, so 3.3 V targets are not read safely | rejected |
+
+The Nano's Wi-Fi and Bluetooth stay unused. Pin assignments in the schematic are checked in Milestone 1.
+
 ## Bill of materials (draft)
 
 Prices include VAT and come from a web search in December 2026. **Order only the Milestone 1 parts for now.**
 
 | Part | Price | Milestone 1 |
 |---|---|---|
-| [Raspberry Pi Pico 2](https://opencircu.it/list/raspberry-pico) | about €8 | yes |
+| [Arduino Nano RP2040 Connect with headers](https://store.arduino.cc/products/arduino-nano-rp2040-connect-with-headers) | about €24 (€20 at [RobotStore](https://www.robotstore.it/en/Arduino-Nano-RP2040-Connect-con-connettori)) | yes |
 | INA228 module without an active on-board shunt (see below) | about €22 | yes |
 | 0.15 Ω 3 W 1 % resistor | about €3 (estimate) | yes |
 | [Relay module, high-level trigger](https://www.amazon.it/iHaospace-Channel-Optocoupler-Trigger-Development/dp/B07PLQNSW2) | €15 for five | |
-| 8 × 1 kΩ isolated network, DIP-16 | about €2 (estimate) | |
+| 74LVC245 buffer, DIP-20 | about €3 (estimate) | |
 | 1.1 A PTC, P6KE6.8A, 470 µF, 10 µF, LF33CV | about €6 (estimate) | |
 | Perfboard, 100 × 100 mm | about €5 | |
 | Headers, sockets, terminals, jumper, wire | about €8 (estimate) | |
-| **Total** | **about €69**, or €57 counting one relay | |
+| **Total** | **about €86**, or €74 counting one relay | |
+
+The €80 limit (B2) is met only if the relay is bought singly or in a smaller pack. A single relay module still has to be sourced.
 
 ### Choosing the INA228 module
 
@@ -91,8 +104,8 @@ Most modules carry a 0.015 Ω shunt, which is ten times too small for this use.
 
 ## Software
 
-- **Firmware:** reads the sensor continuously over I2C at 1 MHz and samples the logic inputs with the Pico's programmable I/O. One clock timestamps both.
-- **Transport:** the Pico's own USB port. Current and logic data together need about 1.5 Mbit/s, below the 12 Mbit/s bus speed.
+- **Firmware:** reads the sensor continuously over I2C at 1 MHz and samples the logic inputs with the RP2040's programmable I/O. One clock timestamps both.
+- **Transport:** the board's own USB port. Current and logic data together need about 1.5 Mbit/s, below the 12 Mbit/s bus speed.
 - **PC software:** documented protocol, Python library, command-line tool, phase reports and a simple live plot.
 - **Calibration:** zero offset plus one known current, checked with a basic multimeter (B3).
 
@@ -100,7 +113,7 @@ Most modules carry a 0.015 Ω shunt, which is ten times too small for this use.
 
 | # | Work | Done when |
 |---|---|---|
-| 1 | **Sensor test:** Pico 2, INA228 module and R1 | 10 kSPS for 10 minutes with no undetected loss (M3); measured noise and drift support M1 and M2 |
+| 1 | **Sensor test:** Arduino board, INA228 module and R1 | 10 kSPS for 10 minutes with no undetected loss (M3); measured noise and drift support M1 and M2 |
 | 2 | **Complete shield:** protection, relay, built-in supply, logic inputs | M4, S1 to S5, U1, L1 and L2 pass; recommended sources tested |
 | 3 | **PC software:** library, phase reports, export, plot | P1 to P5 pass |
 | 4 | **Build guide and outside test** | three outside people build it; first release |
@@ -115,8 +128,8 @@ Most modules carry a 0.015 Ω shunt, which is ten times too small for this use.
 | Relay contacts behave poorly at microampere currents | tested in Milestone 2; they sit after R1, so they cannot change the reading's scale |
 | The relay module does not trigger reliably at 3.3 V, or draws too much from USB | tested in Milestone 2 |
 | USB power is too low for Wi-Fi peaks (S2) | C1 covers short peaks; otherwise use an external source |
-| Early Pico 2 boards have an [input leakage fault](https://www.raspberrypi.com/news/rp2350-a4-rp2354-and-a-new-hacking-challenge/) | recommend boards with the A4 chip; low-value RN1 limits the effect |
-| 5 V logic applied while the Pico is unpowered can damage it | warning in the guide; RN1 limits the current |
+| The Nano's 5 V output pin needs a solder jumper on the underside | confirmed in Milestone 1 and shown in the guide |
+| U3 is hard to find in a through-hole package | use a small adapter board, or a ready-made level-converter module |
 
 ## License
 
