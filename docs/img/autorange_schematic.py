@@ -44,15 +44,19 @@ def box(x, y, w, h):
 
 
 # Current path
-terminal((-3, 0))
-text((-3.3, -.1), "J1 supply +", 11, "firebrick", "right")
-wire((-2.9, 0), (2, 0))
+terminal((-7.6, 0))
+text((-7.9, -.1), "J1 VIN", 11, "firebrick", "right")
+part(e.Fuse, (-7.5, 0), (-4.5, 0), "F1 2.5A PTC")
+wire((-4.5, 0), (2, 0))
+part(e.Zener, (-3.6, -2.6), (-3.6, 0), "D1 P6KE6.8A", "top")
+gnd((-3.6, -2.6))
+dot((-3.6, 0))
 part(e.Resistor, (2, 0), (6, 0), "R1 0.05Ω")
 part(e.Resistor, (6, 0), (10, 0), "R2 1Ω")
 part(e.Resistor, (10, 0), (14, 0), "R3 100Ω")
 wire((14, 0), (20, 0))
 terminal((20.1, 0))
-text((20.4, -.1), "J2 target +", 11, "firebrick")
+text((20.4, -.1), "J1 VOUT", 11, "firebrick")
 dot((-1, 0), (2, 0), (6, 0), (10, 0), (14, 0), (18, 0))
 text((-.2, .3), "VIN", 11, "navy")
 text((5.7, .4), "A", 11, "navy", "right")
@@ -131,6 +135,6 @@ for x, gate, up, fet, pin in ((11, "G1", "R4 10k", "Q3", "GP15"), (18, "G2", "R5
         part(e.Resistor, (x - 1.3, g[1]), (x - 1.3, g[1] - 2.3), "R8 10k", "top")
         wire((x - 1.3, g[1] - 2.3), (x - .4, g[1] - 2.3))
         tag((x - .4, g[1] - 2.3), "3V3")
-text((-3, -17.8), "A1 RP2040-Zero: USB-C to the PC. J3 logic inputs 0 to 7 → RN1 8 × 1k → GP0 to GP7 (3.3 V only)."
-     "  All grounds are common.", 11)
+text((-3, -17.8), "A1 RP2040-Zero: USB-C to the PC. J2 logic inputs 0 to 7 → RN1 8 × 1k → GP0 to GP7 (3.3 V only)."
+     "  J1 has a GND pin for the supply and one for the target; all grounds are common.", 11)
 d.save(out)

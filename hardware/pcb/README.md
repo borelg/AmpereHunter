@@ -1,6 +1,6 @@
 # Ampere Hunter PCB
 
-**Untested prototype.** This board uses the [auto-ranging circuit](../../docs/autorange-design.md). Nothing has been built yet. Run the [bench test](../../docs/autorange-design.md#bench-test) before ordering: a fault in the circuit is cheaper to find with loose parts than on a PCB.
+**Untested prototype.** This board uses the [auto-ranging circuit](../../docs/autorange-design.md). Nothing has been built yet. Run the [bench test](../../docs/autorange-design.md#bench-test) on the [perfboard version](../../docs/plan.md#perfboard-version) before ordering: a fault in the circuit is cheaper to find there than on a PCB.
 
 ![Rendering of the board](../../docs/img/render-pcb.jpg)
 
@@ -35,9 +35,9 @@ Both connectors are 2.54 mm pin headers, like those of the Nordic PPK2. Jumper w
 
 ![Schematic](../../docs/img/pcb-schematic.png)
 
-The bench-test circuit has 20 components with protection. The PCB has 25, for these reasons:
+The perfboard version has 20 components. The PCB has 25, for these reasons:
 
-| Difference from the bench circuit | Components |
+| Difference from the perfboard | Components |
 |---|---|
 | R11, R12, C5 and R13, C4: noise filters at the sensor's inputs and supply | +5 |
 | R9, R10: I2C pull-ups, which the sensor module contains | +2 |

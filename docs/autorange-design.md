@@ -1,6 +1,6 @@
 # Auto-ranging front end: design and bench test
 
-**Status:** design selected; bench test pending. Nothing has been built. Figures come from datasheets and simulation until the [bench test](#bench-test) confirms them. The [PCB](../hardware/pcb/README.md) uses this circuit. The [perfboard version](plan.md) keeps the single range until the test has passed.
+**Status:** design selected; bench test pending. Nothing has been built. Figures come from datasheets and simulation until the [bench test](#bench-test) confirms them. The [perfboard version](plan.md#perfboard-version) and the [PCB](../hardware/pcb/README.md) both use this circuit.
 
 ## Goal
 
@@ -14,7 +14,7 @@ Bring sleep-current detail close to the Nordic PPK2, while keeping one sensor ch
 | Maximum current | 1 A | **2 A, peaks to about 2.5 A** | 1 A |
 | Current samples | 10 kSPS | 10 kSPS | 100 kSPS |
 | Voltage drop at 1 A | 0.15 V | 0.06 V | not compared |
-| Parts on the shield, perfboard | 8 | 18 | ready-made |
+| Parts on the shield, perfboard | 8 | 20 | ready-made |
 
 PPK2 figures come from its [user guide](https://www.mouser.com/pdfDocs/Nordic_PPK2_UG.pdf). Noise and resolution are not the same measure, so the comparison is approximate.
 
@@ -65,9 +65,11 @@ The limits of L and M are for a 3.3 V supply. They scale with the supply voltage
 | R6, R7 | 1 kΩ, 100 kΩ, 1 % | wake-up threshold: 1 % of the supply |
 | C1, C3 | 10 µF ceramic, 16 V or more | C1 on the target side, C3 on the supply side |
 | C2 | 100 nF | next to U2 |
-| RN1 | 8 × 1 kΩ | logic inputs, as in the plan |
+| F1 | 2.5 A resettable fuse | see [limits of the protection](plan.md#connecting-the-target) |
+| D1 | P6KE6.8A | against reversed wires and excess voltage |
+| RN1 | 8 × 1 kΩ | logic inputs |
 
-That is 18 parts beside the RP2040-Zero, or 20 with the fuse and protection diode of the final circuit. The requirements allow 20. The [PCB](../hardware/pcb/README.md) has 25, because it uses the bare sensor chip and adds noise filters.
+That is 20 parts beside the RP2040-Zero, the most the requirements allow. The [PCB](../hardware/pcb/README.md) has 25, because it uses the bare sensor chip and adds noise filters.
 
 **Pins:** GP26 SDA, GP27 SCL, GP28 ALERT, GP29 comparator, GP15 Q1, GP14 Q2, GP0 to GP7 logic. The rest are free. GP28 is wired for the final firmware; the bench program does not use it.
 
@@ -121,7 +123,6 @@ The error simulation runs the same range logic as the bench program.
 - **About 0.2 ms around each range change is estimated,** not measured. Targets that jump between ranges thousands of times per second will show larger errors.
 - **After a wake-up, currents of about 15 to 30 mA stay in the high range,** with 131 µA of noise instead of 7 µA.
 - **No software power switch** for the target. Zeroing needs the target unplugged.
-- **No fuse or protection diode yet.** Use a current-limited supply on the bench. The [PCB](../hardware/pcb/README.md) has both.
 
 ## Bench test
 
@@ -129,14 +130,13 @@ The bench test answers three questions before a PCB is ordered: is the noise as 
 
 ### Parts
 
-Everything in the table above except RN1, plus:
+**Build the [perfboard version](plan.md#perfboard-version).** RN1 can wait. You also need:
 
-- Adapter boards: SO-8 for Q1, SOT-23 for Q2, SOT-23-5 for U2
 - Load resistors: 330 kΩ, 22 kΩ, 15 kΩ, 6.8 kΩ, 3.3 kΩ, 330 Ω, 180 Ω, 100 Ω 0.5 W, 82 Ω 0.5 W, 10 Ω 5 W
 - A second 3.3 V source for steps 10 to 12, when the PPK2 is used as a meter: a battery or a supply with a current limit
 - A multimeter, a PPK2, and a target board that switches between sleep and radio. An oscilloscope is helpful but optional.
 
-A breadboard is fine for the slow parts. **Solder the current path:** R1, R2, R3, Q1, Q2 and C1. Breadboard contacts can add tens of milliohms.
+**Do not use a breadboard for the current path.** Its contacts can add tens of milliohms.
 
 ### Program
 
@@ -174,7 +174,7 @@ For steps 7 and 8, `I` is the true current in ampere: the voltage across the loa
 Put both instruments in series, so that they measure the same current at the same time:
 
 ```
-supply → J1, this circuit, J2 → PPK2 VIN (ampere meter mode) → PPK2 VOUT → target
+supply → J1 VIN, this circuit, J1 VOUT → PPK2 VIN (ampere meter mode) → PPK2 VOUT → target
 ```
 
 1. Join all grounds.
@@ -188,9 +188,9 @@ If the two disagree by more than the PPK2's stated tolerance, trust neither unti
 
 | Result | Next step |
 |---|---|
-| All steps pass | order the PCB; update the plan and perfboard layout |
+| All steps pass | order the PCB |
 | Noise or accuracy fails, ranges work | fix wiring or layout and repeat |
-| The target resets when waking up | increase C1; if that fails, keep the single range |
+| The target resets when waking up | increase C1; if that fails, reconsider the design |
 | Comparator or Q1 unusable at the target's voltage | raise the minimum supply voltage |
 
 ## To confirm during the bench test

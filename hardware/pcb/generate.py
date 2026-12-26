@@ -69,7 +69,7 @@ PARTS = {
     "R6": (RES, "R_0603_1608Metric", "1k 1%", 39.6, 26.55, 0, {"1": "VIN", "2": "REF"}),
     "R7": (RES, "R_0603_1608Metric", "100k 1%", 39.6, 24.65, 0, {"1": "GND", "2": "REF"}),
     "C2": (CAP, "C_0603_1608Metric", "100nF", 39.6, 28.45, 0, {"1": "GND", "2": "VIN"}),
-    # Gate drivers. RN3 holds R4 (gate of Q2), R8 (Q1 on by default), the comparator pull-up and R5 (gate of Q1)
+    # Gate drivers. RN3 holds R5 (gate of Q2), R8 (Q1 on by default), the comparator pull-up and R4 (gate of Q1)
     "Q3": ("Package_TO_SOT_SMD", "SOT-363_SC-70-6", "2N7002DW", 50.5, 32.5, 0,
            {"1": "GND", "2": "QM", "3": "G1", "4": "GND", "5": "QH", "6": "G2"}),
     "RN3": (RES, "R_Array_Convex_4x0603", "4x10k", 54.5, 32.5, 0,
