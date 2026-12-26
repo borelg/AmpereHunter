@@ -2,6 +2,8 @@
 
 **Status:** first draft of the simple circuit. It implements the [product requirements](prd.md); codes such as M1 refer to that document. No v2 hardware has been built. Figures are calculated from datasheet values until a milestone confirms them.
 
+> **Do not order the PCB yet.** An [auto-ranging version](autorange-design.md) with much lower noise in sleep is under review. It uses the same sensor chip, but a different board.
+
 ## Design in brief
 
 **One sensor chip replaces the whole analog circuit.** The INA228 combines a precision amplifier and a 20-bit converter, and measures in the target's positive wire. One range covers everything from sleep to 1 A.
@@ -158,7 +160,7 @@ Noise and offset figures come from the [INA228 datasheet](https://www.ti.com/lit
 | Four ranges with separate amplifier and drivers | 45 | about 0.2 µA | 100 kSPS | rejected: too complex |
 | STM32 internal amplifiers and a USB isolator | about 20 | not calculated | 100 kSPS | rejected: charger leakage would disturb low readings |
 
-[ina228-current-profiler](https://github.com/KooroshTorabi/ina228-current-profiler) adds three switched shunts to the same chip. That is a possible later upgrade if 1 µA is not enough.
+[ina228-current-profiler](https://github.com/KooroshTorabi/ina228-current-profiler) adds three switched shunts to the same chip. A version for this project is [designed and ready for a bench test](autorange-design.md). If the test passes, it replaces the single range.
 
 ## Base board
 
