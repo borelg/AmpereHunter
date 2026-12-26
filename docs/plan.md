@@ -6,7 +6,11 @@
 
 **One sensor chip replaces the whole analog circuit.** The INA228 combines a precision amplifier and a 20-bit converter, and measures in the target's positive wire. One range covers everything from sleep to 1 A.
 
-The shield has **nine components** plus connectors, soldered on perfboard. The base board is an [Arduino Nano RP2040 Connect](https://store.arduino.cc/products/arduino-nano-rp2040-connect-with-headers). A Raspberry Pi Pico 2 is a cheaper alternative with a compatible chip.
+The shield has **11 components** plus connectors, soldered on perfboard. The base board is an [Arduino Nano ESP32](https://store.arduino.cc/products/nano-esp32-with-headers).
+
+![Rendering of the assembled device](img/render-overview.jpg)
+
+*Rendering, not a photo. No v2 hardware has been built.*
 
 ## Circuit
 
@@ -14,19 +18,36 @@ The shield has **nine components** plus connectors, soldered on perfboard. The b
 
 | Part | Job |
 |---|---|
-| J1 | selects the external source or the built-in 3.3 V |
+| JP1 | selects the external source or the built-in 3.3 V |
 | F1, D1 | protect against short circuits, reversed wires and excess voltage |
 | C1 | supplies short current peaks and filters noise |
 | R1 | converts current to voltage: 1 A gives 0.15 V |
 | U1 | measures that voltage and the supply voltage |
 | K1 | connects or fully disconnects the target |
-| U3 | accepts eight logic signals of 3.3 or 5 V and passes them to the board at 3.3 V |
+| U3, C3 | accept eight logic signals of 3.3 or 5 V and pass them to the board at 3.3 V |
+| RN1 | keeps unconnected logic inputs at zero |
 | U2, C2 | provide 3.3 V from USB |
 
 - **Shared ground:** supply, target, profiler and PC share one ground, so the target can stay connected to the PC (U1).
 - **Zeroing:** with the relay open, no current flows. Firmware measures the sensor's offset in this state before each run.
 - **Supply voltage** is measured before R1, so it does not add to the target's current.
 - **No range switching:** nothing in the current path changes when the target wakes up.
+
+## Perfboard layout
+
+All parts fit on a 100 × 80 mm board. The supply enters on the right; the target and the logic inputs are on the left.
+
+![Hole-by-hole layout, top and underside](../hardware/layout.svg)
+
+`python3 hardware/layout.py` checks that every connection in the circuit is wired and that nothing is shorted, then redraws the layout.
+
+- **Current path:** the target's current stays on thick wires on the shield. Two separate thin wires carry only the voltage across R1 to the sensor module.
+- **On the SparkFun module:** open the SHUNT jumper and close the VBUS jumper.
+- **Relay module:** powered from the Arduino's 3.3 V output.
+
+| Top | Underside |
+|---|---|
+| ![Top view](img/render-top.jpg) | ![Underside](img/render-underside.jpg) |
 
 ## Expected performance
 
@@ -59,7 +80,7 @@ Noise and offset figures come from the [INA228 datasheet](https://www.ti.com/lit
 
 | Option | Shield parts | Sleep error | Current samples | Decision |
 |---|---|---|---|---|
-| **INA228, one range** | **9** | about 1 µA | 10 kSPS | **selected** |
+| **INA228, one range** | **11** | about 1 µA | 10 kSPS | **selected** |
 | Four ranges with separate amplifier and drivers | 45 | about 0.2 µA | 100 kSPS | rejected: too complex |
 | STM32 internal amplifiers and a USB isolator | about 20 | not calculated | 100 kSPS | rejected: charger leakage would disturb low readings |
 
@@ -69,9 +90,9 @@ Noise and offset figures come from the [INA228 datasheet](https://www.ti.com/lit
 
 | Board | Fit | Decision |
 |---|---|---|
-| **Arduino Nano RP2040 Connect** | programmable I/O samples all logic inputs with exact timing; plugs into perfboard | **selected** |
-| Raspberry Pi Pico 2 | same programmable I/O, about €15 cheaper | supported alternative |
-| Arduino Nano ESP32 | fast enough, but needs different firmware | not selected |
+| **Arduino Nano ESP32** | in production; 5 V output pin; 8 logic pins side by side; plugs into perfboard | **selected** |
+| Arduino Nano RP2040 Connect | very good timing for logic inputs | rejected: [discontinued](https://docs.arduino.cc/tutorials/nano-rp2040-connect/rp2040-01-technical-reference/) |
+| Raspberry Pi Pico 2 | very good timing for logic inputs, about €13 cheaper | possible alternative, needs its own firmware and layout |
 | Arduino UNO R4 and Nano R4 | 5 V logic needs about 4 V for a reliable high level, so 3.3 V targets are not read safely | rejected |
 
 The Nano's Wi-Fi and Bluetooth stay unused. Pin assignments in the schematic are checked in Milestone 1.
@@ -82,15 +103,16 @@ Prices include VAT and come from a web search in December 2026. **Order only the
 
 | Part | Price | Milestone 1 |
 |---|---|---|
-| [Arduino Nano RP2040 Connect with headers](https://store.arduino.cc/products/arduino-nano-rp2040-connect-with-headers) | about €24 (€20 at [RobotStore](https://www.robotstore.it/en/Arduino-Nano-RP2040-Connect-con-connettori)) | yes |
+| [Arduino Nano ESP32 with headers](https://store.arduino.cc/products/nano-esp32-with-headers) (ABX00083) | about €22 | yes |
 | INA228 module without an active on-board shunt (see below) | about €22 | yes |
 | 0.15 Ω 3 W 1 % resistor | about €3 (estimate) | yes |
 | [Relay module, high-level trigger](https://www.amazon.it/iHaospace-Channel-Optocoupler-Trigger-Development/dp/B07PLQNSW2) | €15 for five | |
 | 74LVC245 buffer, DIP-20 | about €3 (estimate) | |
+| 8 × 100 kΩ resistor network, SIP-9, and 100 nF capacitor | about €1 (estimate) | |
 | 1.1 A PTC, P6KE6.8A, 470 µF, 10 µF, LF33CV | about €6 (estimate) | |
 | Perfboard, 100 × 100 mm | about €5 | |
 | Headers, sockets, terminals, jumper, wire | about €8 (estimate) | |
-| **Total** | **about €86**, or €74 counting one relay | |
+| **Total** | **about €85**, or €73 counting one relay | |
 
 The €80 limit (B2) is met only if the relay is bought singly or in a smaller pack. A single relay module still has to be sourced.
 
@@ -104,7 +126,7 @@ Most modules carry a 0.015 Ω shunt, which is ten times too small for this use.
 
 ## Software
 
-- **Firmware:** reads the sensor continuously over I2C at 1 MHz and samples the logic inputs with the RP2040's programmable I/O. One clock timestamps both.
+- **Firmware:** reads the sensor continuously over I2C and samples the logic inputs with the ESP32-S3's parallel capture hardware. One clock timestamps both. Wi-Fi and Bluetooth stay off.
 - **Transport:** the board's own USB port. Current and logic data together need about 1.5 Mbit/s, below the 12 Mbit/s bus speed.
 - **PC software:** documented protocol, Python library, command-line tool, phase reports and a simple live plot.
 - **Calibration:** zero offset plus one known current, checked with a basic multimeter (B3).
@@ -124,13 +146,14 @@ Most modules carry a 0.015 Ω shunt, which is ten times too small for this use.
 | Risk | Response |
 |---|---|
 | Real noise or drift is worse than calculated | tested first, with three parts, before anything else is bought |
-| I2C cannot sustain 10 kSPS, or needs stronger pull-up resistors | tested in Milestone 1; two resistors added if needed |
+| I2C cannot sustain 10 kSPS. The chip is rated for [up to 800 kHz](https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf), but its standard driver only for 400 kHz, which leaves almost no margin | tested in Milestone 1; stronger pull-up resistors or a lower sampling rate if needed |
 | Relay contacts behave poorly at microampere currents | tested in Milestone 2; they sit after R1, so they cannot change the reading's scale |
 | The relay module does not trigger reliably at 3.3 V, or draws too much from USB | tested in Milestone 2 |
 | USB power is too low for Wi-Fi peaks (S2) | C1 covers short peaks; otherwise use an external source |
-| The Nano's 5 V output pin needs a solder jumper on the underside | confirmed in Milestone 1 and shown in the guide |
 | U3 is hard to find in a through-hole package | use a small adapter board, or a ready-made level-converter module |
 
 ## License
 
-Code is released under [MIT](../LICENSE). Hardware design files and documentation (`docs/`, `sim/`) are released under [CERN-OHL-P-2.0](../LICENSE-HARDWARE).
+Code is released under [MIT](../LICENSE). Hardware design files and documentation (`docs/`, `hardware/`, `sim/`) are released under [CERN-OHL-P-2.0](../LICENSE-HARDWARE).
+
+The renderings use component models from Arduino, SparkFun (board artwork) and the [KiCad library](https://gitlab.com/kicad/libraries/kicad-packages3D) (CC-BY-SA 4.0).
