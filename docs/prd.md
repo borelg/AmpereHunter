@@ -57,7 +57,8 @@ When firmware cannot be changed, phases can be separated by current level instea
 - **Wi-Fi or Bluetooth in the profiler.** A cable is simpler, and adds no radio noise.
 - **Mains, high voltage or charging current.** Outside the use case and unsafe for this design.
 - **A general-purpose logic analyzer.** The inputs mark phases; protocol decoding is not planned.
-- **Bench power supply support as a requirement.** Not every maker has one, and it is not portable.
+- **An adjustable supply inside the profiler.** External sources do this well and keep the shield simple.
+- **Requiring a bench power supply.** Not every maker has one, and it is not portable.
 - **Selling kits or assembled units.** Files only at first. **[assumed]**
 
 ## Requirements
@@ -72,11 +73,11 @@ When firmware cannot be changed, phases can be separated by current level instea
 | M4 | Change range automatically without disturbing the target | an ESP32 at 3.3 V goes from deep sleep to Wi-Fi transmission 1,000 times without a reset |
 | L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 1.8, 3.3 and 5 V signals |
 | L2 | Align logic and current | events match within 10 µs (one sample) |
-| S1 | Power the target at a voltage set by script | 1.8 to 5 V, within 2 % **[assumed]** |
-| S2 | Work from the PC's USB port alone by default | an ESP32 transmits over Wi-Fi at 3.3 V without a reset, with no other supply connected |
-| S3 | Supply up to 1 A, using an ordinary USB-C phone charger as the only optional extra supply | 1 A for 1 minute; no bench supply or special adapter needed |
-| S4 | Measure a target that has its own supply | M1 to M4 also hold in this mode |
-| S5 | Start safely | output is off at power-up and turns off if the output is shorted |
+| S1 | Accept any clean DC source for the target, with no specific model required | 1.8 to 5 V, up to 1 A for 1 minute; M1 to M4 hold with every recommended source |
+| S2 | Offer a built-in 3.3 V supply from the PC's USB port **[assumed]** | an ESP32 transmits over Wi-Fi without a reset, with no other supply connected |
+| S3 | Recommend sources that are cheap and easy to find | at least two tested options sold by RS Italia or Amazon Italia: a battery, and a phone-sized adjustable supply that runs from a USB-C charger |
+| S4 | Switch target power from a script | power is fully cut even when the target and its supply are both connected to the PC |
+| S5 | Start and fail safely | target power is off at start-up, turns off on a short circuit, and survives a reversed supply |
 | U1 | Keep the target connected to the PC by USB while measuring | flashing and serial logging work during a capture, and M1 and M2 still hold |
 | P1 | Provide a Python library and command-line tool for Windows, macOS and Linux | every device function works without a graphical app |
 | P2 | Report current by phase | splits by logic state or current threshold; reports count, duration, average, peak, charge and energy |
@@ -84,7 +85,7 @@ When firmware cannot be changed, phases can be separated by current level instea
 | P4 | Export open formats | CSV, plus a documented compact format |
 | P5 | Show a simple live plot **[assumed]** | current and logic channels on one time axis |
 | B1 | One base board and one perfboard shield, through-hole parts only | built from the guide with no custom PCB |
-| B2 | Cost and effort **[assumed]** | ≤ €80 including the base board and VAT; built in one weekend |
+| B2 | Cost and effort **[assumed]** | ≤ €80 including the base board and VAT, without the optional external supply; built in one weekend |
 | B3 | Self-check and calibration without an oscilloscope | a guided script using a basic multimeter |
 | O1 | Everything open | code under MIT, hardware under CERN-OHL-P-2.0, documented USB protocol, free build tools, editable schematic |
 
@@ -126,13 +127,27 @@ All targets below are **[assumed]**.
 | [open-power-profiler](https://github.com/Guiimartinho/open-power-profiler) | yes; not built yet | Python package | no, custom board needed |
 | **Ampere Hunter v2** | **yes** | **yes** | **yes** |
 
+## Candidate power sources
+
+Seen through a web search in December 2026. None has been tested yet; prices include VAT and change often.
+
+| Source | Shop | Price | Use |
+|---|---|---|---|
+| [Holder for 2 AA cells](https://it.rs-online.com/web/p/portabatterie/1854641) | RS Italia 185-4641 | €1.27 | about 3 V, very low noise; too low for ESP32 as the cells discharge |
+| [Holder for 3 AA cells](https://it.rs-online.com/web/p/portabatterie/1854749) | RS Italia 185-4749 | €3.53 | about 4.5 V, only for boards with their own regulator |
+| [DollaTek 60 W converter board](https://www.amazon.it/DollaTek-Convertitore-alimentazione-Alimentatore-amperometro/dp/B09CGT94VH) | Amazon Italia | about €22 | adjustable from 0.5 V; bare board, noise unknown |
+| [FNIRSI DPS-150](https://www.amazon.it/-/en/FNIRSI-Variable-Adjustable-Programmable-Switching/dp/B0DFPNLG76) | Amazon Italia | about €66 to €73 | adjustable, enclosed, can be scripted through community libraries |
+
+The adjustable options also need a USB-C charger.
+
 ## Constraints and risks
 
 - **U1 rules out the current draft circuit.** The [technical plan](plan.md) measures in the target's negative wire, and a USB cable to the target bypasses that wire. The design needs positive-side measurement or USB isolation.
 - **A normal USB cable also powers the target.** Current arriving that way is invisible to the profiler. The guide must provide a tested way to keep the data connection without USB power, and the software should warn when the target appears to be powered from elsewhere.
 - **Cost is tight.** The current draft costs about €79, before the change needed for U1.
-- **S2 needs proof.** The draft supplies about 250 mA continuously from USB and relies on a capacitor for peaks.
-- **5 V output from a 5 V charger is difficult.** A simple linear regulator loses some voltage, so S1 and S3 together may need a voltage boost or a charger that offers a higher voltage. Not every charger does.
+- **S2 needs proof.** Wi-Fi peaks may exceed what the PC's USB port and the base board can supply. A capacitor may be needed.
+- **Small adjustable supplies are electrically noisy.** They use switching converters, and [published ripple figures](https://www.elektormagazine.com/review/fnirsi-dps-150-portable-power-supply) depend on the charger. The shield needs an input filter, and each recommended model must be tested with it.
+- **A supply's own "off" may not be enough.** Some models, such as the [DPS-150](https://github.com/nerdmaennchen/opendps150), only disconnect the negative wire, which a USB connection can bypass. This is why S4 requires a switch on the shield.
 - **Development boards can hide sleep current.** Espressif [warns](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-guides/current-consumption-measurement-modules.html) that board circuits keep drawing power when the chip sleeps. The guide must explain this.
 - **Logic wires can carry current** into or out of the target. Their effect must be measured and documented.
 
@@ -142,7 +157,7 @@ M1 and M2 use the figures in the [PPK2 user guide](https://mm.digikey.com/Volume
 
 1. **Agree on this document.** Then revise the technical plan to match.
 2. **Prove the measurement** on the base board and a first perfboard shield (M1 to M4).
-3. **Add** source mode, logic inputs and phase reports.
+3. **Add** target power control, logic inputs and phase reports.
 4. **Outside build test** with 3 makers, then the first release.
 5. **Custom PCB option.**
 
