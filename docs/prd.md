@@ -46,7 +46,7 @@ When firmware cannot be changed, phases can be separated by current level instea
 ## Goals
 
 1. **Explain consumption by phase**, not only plot it.
-2. **Match the PPK2 where it matters** for ESP32 and Arduino development.
+2. **Match the PPK2's sensitivity and accuracy.**
 3. **Be buildable at home** on perfboard, with no custom PCB required.
 4. **Be scriptable by design:** everything the device can do is available from a script.
 5. **Be open from end to end:** hardware, firmware, protocol and PC software.
@@ -65,8 +65,8 @@ When firmware cannot be changed, phases can be separated by current level instea
 
 | ID | Requirement | Accepted when |
 |---|---|---|
-| M1 | Measure from ESP32 deep sleep to PPK2 maximum: 5 µA to 1 A | average error ≤ 10 % up to 50 mA and ≤ 15 % up to 1 A **[assumed]**, equal to the PPK2 specification |
-| M2 | Show currents below 5 µA | average error ≤ 0.5 µA from 0 to 5 µA **[assumed]** |
+| M1 | Match the PPK2's range and accuracy: 200 nA to 1 A | average error ≤ 10 % up to 50 mA and ≤ 15 % up to 1 A, or one M2 resolution step if larger |
+| M2 | Match the PPK2's resolution | 0.2 µA up to 50 µA; 0.5 µA up to 500 µA; 5 µA up to 5 mA; 50 µA up to 50 mA; 1 mA up to 1 A |
 | M3 | Follow fast changes | 100 kSPS continuous for 10 minutes with no undetected sample loss |
 | M4 | Change range automatically without disturbing the target | an ESP32 at 3.3 V goes from deep sleep to Wi-Fi transmission 1,000 times without a reset |
 | L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 1.8, 3.3 and 5 V signals |
@@ -133,7 +133,7 @@ All targets below are **[assumed]**.
 - **Development boards can hide sleep current.** Espressif [warns](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-guides/current-consumption-measurement-modules.html) that board circuits keep drawing power when the chip sleeps. The guide must explain this.
 - **Logic wires can carry current** into or out of the target. Their effect must be measured and documented.
 
-The 5 µA limit in M1 comes from chip-level deep-sleep figures: about 5 µA for the ESP32-C3, 7 µA for the [ESP32-C6](https://documentation.espressif.com/esp32-c6_datasheet_en.pdf) and S3, and 10 µA for the original ESP32.
+M1 and M2 use the figures in the [PPK2 user guide](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/7735/PPK2_User_Guide.pdf). They leave margin for the main use case: ESP32 chips draw about 5 to 10 µA in deep sleep, so a 0.2 µA step is 2 to 4 % of the reading.
 
 ## Phases
 
