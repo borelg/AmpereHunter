@@ -1,6 +1,6 @@
 # Auto-ranging front end: design and bench test
 
-**Status:** design for review. Nothing has been built. Figures come from datasheets and simulation until the [bench test](#bench-test) confirms them. The [single-range circuit](plan.md) and its PCB stay as they are until then.
+**Status:** design selected; bench test pending. Nothing has been built. Figures come from datasheets and simulation until the [bench test](#bench-test) confirms them. The [PCB](../hardware/pcb/README.md) uses this circuit. The [perfboard version](plan.md) keeps the single range until the test has passed.
 
 ## Goal
 
@@ -9,10 +9,11 @@ Bring sleep-current detail close to the Nordic PPK2, while keeping one sensor ch
 | | Single range | **Auto-ranging** | PPK2 |
 |---|---|---|---|
 | Noise of one sample, sleep | 53 µA | **0.08 µA** | resolution 0.2 µA |
-| Noise of one sample, up to about 29 mA | 53 µA | **7 µA** | resolution 0.5 to 50 µA |
-| Noise of one sample, up to 1 A | 53 µA | **71 µA** | resolution 1 mA |
+| Noise of one sample, up to about 30 mA | 53 µA | **7 µA** | resolution 0.5 to 50 µA |
+| Noise of one sample, up to the maximum | 53 µA | **131 µA** | resolution 1 mA |
+| Maximum current | 1 A | **2 A, peaks to about 2.5 A** | 1 A |
 | Current samples | 10 kSPS | 10 kSPS | 100 kSPS |
-| Voltage drop at 1 A | 0.15 V | 0.11 V | not compared |
+| Voltage drop at 1 A | 0.15 V | 0.06 V | not compared |
 | Parts on the shield, perfboard | 8 | 18 | ready-made |
 
 PPK2 figures come from its [user guide](https://www.mouser.com/pdfDocs/Nordic_PPK2_UG.pdf). Noise and resolution are not the same measure, so the comparison is approximate.
@@ -41,11 +42,13 @@ The principle is that of [ina228-current-profiler](https://github.com/KooroshTor
 
 | Range | Q1 | Q2 | Resistance measured | Used for |
 |---|---|---|---|---|
-| L, sleep | off | off | R1 + R2 + R3 = 101.1 Ω | up to about 0.3 mA |
-| M, medium | off | on | R1 + R2 + Q2 ≈ 1.13 Ω | about 0.2 to 29 mA |
-| H, high | on | on | R1 + Q1 ≈ 0.11 Ω | up to 1 A |
+| L, sleep | off | off | R1 + R2 + R3 = 101.05 Ω | up to about 0.3 mA |
+| M, medium | off | on | R1 + R2 + Q2 ≈ 1.08 Ω | about 0.2 to 30 mA |
+| H, high | on | on | R1 + Q1 ≈ 0.06 Ω | up to 2 A, peaks to about 2.5 A |
 
-Limits are for a 3.3 V supply. They scale with the supply voltage: about 0.18 mA and 16 mA at 1.8 V.
+The limits of L and M are for a 3.3 V supply. They scale with the supply voltage: about 0.18 mA and 16 mA at 1.8 V.
+
+**Why 2 A:** R1 sets the maximum. The sensor reads up to 164 mV, which is about 1.5 A with R1 = 0.1 Ω and about 2.5 A with 0.05 Ω. The lower value also halves the voltage drop. It roughly doubles the noise of the high range; the other two ranges do not change. At 1.8 V, Q1 has more resistance, so readings end at about 2.3 A.
 
 | Part | Value | Notes |
 |---|---|---|
@@ -55,7 +58,7 @@ Limits are for a 3.3 V supply. They scale with the supply voltage: about 0.18 mA
 | Q1 | FDS4465 P-MOSFET | SO-8; 8.5 mΩ at 4.5 V, 14 mΩ at 1.8 V |
 | Q2 | DMP2035U P-MOSFET | SOT-23; about 23 to 41 mΩ |
 | Q3, Q4 | 2N7000 (2N7002 on a PCB) | gate drivers |
-| R1 | 0.1 Ω 1 %, 1 W or more | |
+| R1 | 0.05 Ω 1 %, 1 W or more | or two 0.1 Ω in parallel |
 | R2 | 1 Ω 1 %, 0.5 W | |
 | R3 | 100 Ω 1 %, low temperature coefficient | sets sleep accuracy |
 | R4, R5, R8 | 10 kΩ | |
@@ -64,7 +67,7 @@ Limits are for a 3.3 V supply. They scale with the supply voltage: about 0.18 mA
 | C2 | 100 nF | next to U2 |
 | RN1 | 8 × 1 kΩ | logic inputs, as in the plan |
 
-That is 18 parts beside the RP2040-Zero, or 20 with the fuse and protection diode of the final circuit. The requirements allow 20. A PCB with the bare INA228 needs about 21 before protection, so it would exceed that limit slightly. The INA229, the same chip with an SPI interface, saves the two I2C pull-ups there. The perfboard keeps the INA228, because it is sold as a module.
+That is 18 parts beside the RP2040-Zero, or 20 with the fuse and protection diode of the final circuit. The requirements allow 20. The [PCB](../hardware/pcb/README.md) has 25, because it uses the bare sensor chip and adds noise filters.
 
 **Pins:** GP26 SDA, GP27 SCL, GP28 ALERT, GP29 comparator, GP15 Q1, GP14 Q2, GP0 to GP7 logic. The rest are free. GP28 is wired for the final firmware; the bench program does not use it.
 
@@ -92,9 +95,10 @@ That is 18 parts beside the RP2040-Zero, or 20 with the fuse and protection diod
 
 | Step to | Dip with U2 | Dip without U2 | Steady drop afterwards |
 |---|---|---|---|
-| 50 mA | 38 mV | 580 mV | 8 mV |
-| 300 mA | 65 mV | 668 mV | 50 mV |
-| 1 A | 166 mV | 807 mV | 166 mV |
+| 50 mA | 38 mV | 578 mV | 6 mV |
+| 300 mA | 65 mV | 653 mV | 35 mV |
+| 1 A | 136 mV | 757 mV | 116 mV |
+| 2 A | 232 mV | 879 mV | 232 mV |
 
 The figures include 0.05 Ω for the supply. A weak battery adds its own drop.
 
@@ -104,24 +108,24 @@ The figures include 0.05 Ω for the supply. A weak battery adds its own drop.
 |---|---|---|---|
 | 1 µA and 8 µA | L | 0.02 µA | 0.004 µA |
 | 1 mA and 5 mA | M | 1.5 µA | 0.4 µA |
-| 120 mA and 1 A | H | 15 µA | 4 µA |
+| 120 mA to 2 A | H | 28 µA | 7 µA |
 
-In a 2 s cycle of sleep, sensor and radio bursts, sleep error was 0.03 µA and total charge error 0.01 %. **Calibration error comes on top and will dominate.** Leakage, low-frequency noise and supply ripple are not modelled.
+In a 2 s cycle of sleep, sensor and radio bursts, sleep error was 0.05 µA and total charge error 0.01 %. **Calibration error comes on top and will dominate.** Leakage, low-frequency noise and supply ripple are not modelled.
 
 The error simulation runs the same range logic as the bench program.
 
 ## Known limits
 
-- **MOSFET resistance is part of the measurement:** about 10 % of the high range and 3 % of the medium one. A 10 °C change shifts the high range by roughly 0.4 %. Q1 also changes with the supply voltage, so **calibrate at the voltage you will use**; between 4.5 and 1.8 V the high range could shift by about 5 %.
+- **MOSFET resistance is part of the measurement:** about 17 % of the high range and 3 % of the medium one. A 10 °C change shifts the high range by roughly 0.7 %. Q1 also changes with the supply voltage, so **calibrate at the voltage you will use**; between 4.5 and 1.8 V the high range could shift by about 9 %.
 - **Sleep detail is smoothed.** R3 with C1 and the target's own capacitors gives a time constant of 1 ms for every 10 µF. No charge is lost.
 - **About 0.2 ms around each range change is estimated,** not measured. Targets that jump between ranges thousands of times per second will show larger errors.
-- **After a wake-up, currents of about 14 to 29 mA stay in the high range,** with 71 µA of noise instead of 7 µA.
+- **After a wake-up, currents of about 15 to 30 mA stay in the high range,** with 131 µA of noise instead of 7 µA.
 - **No software power switch** for the target. Zeroing needs the target unplugged.
-- **No fuse or protection diode yet.** Use a current-limited supply on the bench. F1 and D1 from the plan return in the final circuit.
+- **No fuse or protection diode yet.** Use a current-limited supply on the bench. The [PCB](../hardware/pcb/README.md) has both.
 
 ## Bench test
 
-The bench test answers three questions before any PCB is designed: is the noise as low as calculated, does the target survive waking up, and do the readings agree with a PPK2?
+The bench test answers three questions before a PCB is ordered: is the noise as low as calculated, does the target survive waking up, and do the readings agree with a PPK2?
 
 ### Parts
 
@@ -156,7 +160,7 @@ Stop at the first step that fails. **Always connect the USB cable before the sup
 | 4 | USB on, then 3.3 V from the PPK2 in source mode on J1, no target. Run `check()` | INA228 found, 3.3 V, comparator idle, range H | wiring of U1 or U2 |
 | 5 | `zero()` | offset within ±1 µV, plus noise; leakage below 100 nA | flux, C1, or VBUS on the target side |
 | 6 | `lock('L')`, `noise()` with 330 kΩ as load | noise about 0.03 µA; pass below 0.1 µA | long IN+ and IN− wires, noisy supply |
-| 7 | Calibrate: `cal('L', I)` with 22 kΩ, `cal('M', I)` with 330 Ω, `cal('H', I)` with 10 Ω | L within 2 % of 101.1 Ω, M within 5 % of 1.13 Ω, H within 25 % of 0.11 Ω | wrong resistor, or wiring in the current path |
+| 7 | Calibrate: `cal('L', I)` with 22 kΩ, `cal('M', I)` with 330 Ω, `cal('H', I)` with 10 Ω | L within 2 % of 101.05 Ω, M within 5 % of 1.08 Ω, H within 25 % of 0.06 Ω | wrong resistor, or wiring in the current path |
 | 8 | `auto()`, then `measure(5)` with 330 kΩ, 3.3 kΩ and 100 Ω, not used for calibration | within 2 % of the true current | repeat step 7 |
 | 9 | Wake-up detector: with no load, `lock('L')`, connect the resistor, `check()`. Do this with 15 kΩ, then 6.8 kΩ. Repeat with `lock('M')` and 180 Ω, then 82 Ω | 15 kΩ and 180 Ω leave the range unchanged; 6.8 kΩ and 82 Ω move it to H | R6, R7, or U2's inputs swapped |
 | 10 | Real target, `auto()`: sleep and radio for 10 minutes | no resets | see [Decision](#decision) |
@@ -184,7 +188,7 @@ If the two disagree by more than the PPK2's stated tolerance, trust neither unti
 
 | Result | Next step |
 |---|---|
-| All steps pass | adopt this circuit; update the plan, perfboard layout, PCB and 3D model |
+| All steps pass | order the PCB; update the plan and perfboard layout |
 | Noise or accuracy fails, ranges work | fix wiring or layout and repeat |
 | The target resets when waking up | increase C1; if that fails, keep the single range |
 | Comparator or Q1 unusable at the target's voltage | raise the minimum supply voltage |

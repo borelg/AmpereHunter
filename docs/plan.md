@@ -2,7 +2,7 @@
 
 **Status:** first draft of the simple circuit. It implements the [product requirements](prd.md); codes such as M1 refer to that document. No v2 hardware has been built. Figures are calculated from datasheet values until a milestone confirms them.
 
-> **Do not order the PCB yet.** An [auto-ranging version](autorange-design.md) with much lower noise in sleep is under review. It uses the same sensor chip, but a different board.
+> **Do not order the PCB yet.** It uses the [auto-ranging circuit](autorange-design.md), which must pass its bench test first. The perfboard version on this page still uses a single range and changes after that test.
 
 ## Design in brief
 
@@ -10,18 +10,22 @@
 
 **Three connections.** The RP2040-Zero's own USB-C port goes to the PC, for data and to power the profiler. An external source connects to J1, and the target to J2. The target is never powered from the PC, so its current is not limited by a USB port or by the RP2040-Zero's small regulator.
 
-There are two versions of the same circuit, and they run the same firmware:
+There are two versions:
 
 | | Perfboard | Custom PCB |
 |---|---|---|
-| Size | 70 × 50 mm | 43 × 36 mm, 4 layers |
-| Components on the shield, without connectors | 8 | 16 |
+| Circuit | single range, this page | [auto-ranging](autorange-design.md), much lower noise in sleep |
+| Maximum current | 1 A | 2 A, peaks to about 2.5 A |
+| Size | 70 × 50 mm | 70 × 44 mm, 4 layers |
+| Components, without connectors | 8 | 25 |
 | RP2040-Zero | plugged into sockets | soldered in |
 | Sensor | ready-made module | bare chip |
+| Connectors | screw terminals and a pin header | pin headers, as on the PPK2 |
 | Soldering | through-hole, by hand | surface-mount, with 0.5 mm pin spacing on U1 |
-| Best for | building at home | a small finished device; ordering it assembled is easier |
 
-![Renderings of both versions](img/render-both.jpg)
+| Perfboard | Custom PCB |
+|---|---|
+| ![Perfboard version](img/render-perfboard.jpg) | ![PCB version](img/render-pcb.jpg) |
 
 *Renderings, not photos. No v2 hardware has been built.*
 
@@ -37,8 +41,6 @@ There are two versions of the same circuit, and they run the same firmware:
 | U1 | measures that voltage and the supply voltage |
 | K1, R2 | connect the target or cut it off, with a solid-state switch |
 | RN1 | protects the logic inputs if a wire is connected wrongly |
-
-The PCB splits RN1 into two parts and adds the parts around the sensor chip: C2, C3 and R3 to R7. See [low-noise layout](#low-noise-layout).
 
 - **Logic inputs accept 3.3 V only.** A 5 V target needs a level converter.
 - **Zeroing:** with K1 off, only its leakage can flow (listed as 1 µA at most, typically far less). Firmware measures the sensor's offset in this state before each run.
@@ -68,68 +70,13 @@ All parts fit on a common 5 × 7 cm perfboard.
 
 ## PCB version
 
-**Untested prototype.** The files are ready for JLCPCB, but nothing has been built yet. Testing the sensor first (Milestone 1) is cheaper than correcting a PCB. If you order now, order the minimum quantity.
-
-The RP2040-Zero is soldered directly to the PCB through its pins, without sockets. It cannot lie flat, because its main chip is on the underside. The plastic strip of the pins keeps it about 2.5 mm above the board, which leaves room for the small resistors.
-
-**Assembly order:** solder and check everything else first, then the RP2040-Zero. The parts underneath cannot be reached afterwards.
-
-| Front | Back |
-|---|---|
-| ![PCB version, front](img/render-pcb.jpg) | ![PCB version, connector side](img/render-pcb-back.jpg) |
-
-Files in [`hardware/pcb`](../hardware/pcb):
-
-- `ampere_hunter.kicad_pcb`: the board, for KiCad 7 or later
-- `ampere_hunter_gerbers.zip`: manufacturing files
-- `bom.csv`: parts list, written by `bom.py`
-- `check.py`: runs KiCad's design-rule check and confirms that the 1 A path uses wide tracks throughout
-- `generate.py`: placed the parts and drew the measurement and logic tracks; [freerouting](https://github.com/freerouting/freerouting) routed the rest
-
-The check reports no errors and no missing connections. It also confirms the low-noise rules below. It does not prove that the circuit works. There is no KiCad schematic yet, so the board's connections come from `generate.py`.
-
-### Low-noise layout
-
-| Measure | Purpose |
-|---|---|
-| Four layers; both inner layers are solid ground with no tracks | shields the sensor from the digital signals and gives every signal a short return path |
-| Target current flows one way: J1, F1, D1, C1, R1, K1, J2, on the top layer | keeps the 1 A path short and away from the RP2040-Zero's signals |
-| Separate sense tracks from the inner edges of R1 (Kelvin connection) | the voltage drop in the 1 A tracks is not measured |
-| R3, R4 (10 Ω) and C3 (1 µF) at the sensor inputs, placed symmetrically | low-pass filter at about 8 kHz against fast interference |
-| R7 (10 Ω) and C2 (1 µF) at the sensor supply | low-pass filter at about 16 kHz against noise on the 3.3 V supply |
-| Ground vias about every 2 mm | join the four ground layers |
-| No digital tracks between the sensor inputs, R1 and K1 | checked by `check.py` on every layer |
-
-**This removes interference from outside the sensor, not the sensor's own noise.** The INA228's noise of about 53 µA RMS per sample stays and sets the limit. Averaging reduces it.
-
-The filter adds at most 0.17 µA of offset, calculated from the sensor's 2.5 nA maximum input current. Zeroing removes most of it. The filter also smooths current steps with a time constant of 20 µs, which is short compared with the 100 µs between samples.
-
-The sensor's data-ready output (ALERT) goes to GP28. It is optional: the firmware can use it to read each sample exactly once.
-
-### Ordering at JLCPCB
-
-Upload `ampere_hunter_gerbers.zip` and set:
-
-| Option | Value |
-|---|---|
-| Layers | 4 |
-| Size | 43 × 36 mm |
-| Thickness | 1.6 mm |
-| Copper | 1 oz outer, 0.5 oz inner |
-| Surface finish | ENIG: flatter than HASL, which helps with U1's 0.5 mm pins |
-| Impedance control | no |
-
-Check in the preview that the layers appear in the order F_Cu, In1_Cu, In2_Cu, B_Cu. The smallest track is 0.2 mm and the smallest via has a 0.3 mm hole in a 0.6 mm pad.
-
-These files are for the bare board. Assembly by JLCPCB also needs a placement file and JLCPCB part numbers, which are not included yet.
-
-**Before ordering,** print the board at 1:1 and place the RP2040-Zero on it. Its pin spacing (15.24 mm between rows) was derived from a product photo, not from an official drawing.
+**The PCB uses the auto-ranging circuit, not the single-range circuit on this page.** It is an untested prototype. Size, connections, layout and ordering are described in [`hardware/pcb`](../hardware/pcb/README.md).
 
 ## Expected performance
 
 | | v2 target | PPK2 |
 |---|---|---|
-| Maximum current | 1 A | 1 A |
+| Maximum current | 1 A; the requirement of 2 A (M1) needs the auto-ranging circuit | 1 A |
 | Current samples | 10 kSPS | 100 kSPS |
 | Logic samples | 100 kSPS, 8 inputs at 3.3 V | 100 kSPS, 8 inputs |
 | Noise of one sample | about 53 µA RMS | not specified |
@@ -160,7 +107,7 @@ Noise and offset figures come from the [INA228 datasheet](https://www.ti.com/lit
 | Four ranges with separate amplifier and drivers | 45 | about 0.2 µA | 100 kSPS | rejected: too complex |
 | STM32 internal amplifiers and a USB isolator | about 20 | not calculated | 100 kSPS | rejected: charger leakage would disturb low readings |
 
-[ina228-current-profiler](https://github.com/KooroshTorabi/ina228-current-profiler) adds three switched shunts to the same chip. A version for this project is [designed and ready for a bench test](autorange-design.md). If the test passes, it replaces the single range.
+[ina228-current-profiler](https://github.com/KooroshTorabi/ina228-current-profiler) adds three switched shunts to the same chip. A version for this project is [designed and ready for a bench test](autorange-design.md). The PCB already uses it. If the test passes, it replaces the single range on the perfboard too.
 
 ## Base board
 

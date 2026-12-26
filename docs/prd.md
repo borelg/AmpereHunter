@@ -1,6 +1,6 @@
 # Ampere Hunter v2: product requirements
 
-**Status:** version 1.3, 26 December 2026. The target is always powered from an external source: the built-in 3.3 V supply (S2) moved to a later release. Since version 1.2, logic inputs accept 3.3 V signals only. As in version 1.1, simplicity comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
+**Status:** version 1.4, 26 December 2026. The maximum current is now 2 A instead of 1 A. Since version 1.3, the target is always powered from an external source, and the built-in 3.3 V supply (S2) moved to a later release. Since version 1.2, logic inputs accept 3.3 V signals only. As in version 1.1, simplicity comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
 
 ## Summary
 
@@ -67,13 +67,13 @@ When firmware cannot be changed, phases can be separated by current level instea
 
 | ID | Requirement | Accepted when |
 |---|---|---|
-| M1 | Measure average current per phase, up to 1 A | for phases of 1 s or more: error ≤ 10 % up to 50 mA and ≤ 15 % up to 1 A, plus at most 1.5 µA |
+| M1 | Measure average current per phase, up to 2 A | for phases of 1 s or more: error ≤ 10 % up to 50 mA and ≤ 15 % up to 2 A, plus at most 1.5 µA |
 | M2 | Measure short phases | for phases of 1 ms or more, at 1 mA or more: average error ≤ 15 % |
 | M3 | Follow fast changes | 10 kSPS of current for 10 minutes with no undetected sample loss |
 | M4 | Do not disturb the target | an ESP32 at 3.3 V goes from deep sleep to Wi-Fi transmission 1,000 times without a reset |
 | L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 3.3 V signals |
 | L2 | Align logic and current | events match within 0.1 ms (one current sample) |
-| S1 | Accept any clean DC source for the target, with no specific model required | 1.8 to 5 V, up to 1 A for 1 minute; M1 to M4 hold with every recommended source |
+| S1 | Accept any clean DC source for the target, with no specific model required | 1.8 to 5 V, up to 2 A for 1 minute; M1 to M4 hold with every recommended source |
 | S3 | Recommend sources that are cheap and easy to find | at least two tested options sold by RS Italia or Amazon Italia: a battery, and a phone-sized adjustable supply that runs from a USB-C charger |
 | S4 | Switch target power from a script | power is fully cut even when the target and its supply are both connected to the PC |
 | S5 | Start and fail safely | target power is off at start-up, turns off on a short circuit, and survives a reversed supply |

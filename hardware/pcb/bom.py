@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 board = pcbnew.LoadBoard(os.path.join(HERE, "ampere_hunter.kicad_pcb"))
 rows = {}
 for f in board.GetFootprints():
-    if not f.GetReference().startswith("H"):
+    if not f.GetReference().startswith("H"):           # mounting holes
         rows.setdefault((f.GetValue(), str(f.GetFPID().GetLibItemName())), []).append(f.GetReference())
 with open(os.path.join(HERE, "bom.csv"), "w", newline="") as out:
     w = csv.writer(out)

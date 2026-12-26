@@ -47,7 +47,7 @@ class SimulatedBoard:
             amps, ohms = self.load(self.time), NOMINAL[self.range]
             final = amps * ohms
             self.drop = final + (self.drop - final) * math.exp(-dt / (ohms * self.cap))
-            self.drop = min(self.drop, 0.7 + 0.1 * amps)       # Q1's body diode
+            self.drop = min(self.drop, 0.7 + 0.05 * amps)       # Q1's body diode
             self.lowest = min(self.lowest, self.volts - self.drop)
             if self.range != "H" and self.drop > self.trip_at:
                 self.range, self.tripped = "H", True
@@ -101,7 +101,7 @@ def steady(amps, seconds, seed):
 
 
 if __name__ == "__main__":
-    points = [(amps, seconds) for amps in (1e-6, 8e-6, 100e-6, 1e-3, 5e-3, 25e-3, 120e-3, 1.0)
+    points = [(amps, seconds) for amps in (1e-6, 8e-6, 100e-6, 1e-3, 5e-3, 25e-3, 120e-3, 1.0, 2.0)
               for seconds in (0.01, 0.1)]
     with ProcessPoolExecutor() as pool:
         print("Current      Range  Noise per sample   95 % error, 10 ms   95 % error, 100 ms")

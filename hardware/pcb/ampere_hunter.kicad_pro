@@ -11,7 +11,7 @@
         "min_copper_edge_clearance": 0.3,
         "min_through_hole_diameter": 0.3,
         "min_hole_to_hole": 0.25,
-        "min_hole_clearance": 0.19,
+        "min_hole_clearance": 0.2,
         "min_via_diameter": 0.5
       }
     }
@@ -41,7 +41,7 @@
       {
         "name": "Power",
         "clearance": 0.15,
-        "track_width": 0.8,
+        "track_width": 1.2,
         "via_diameter": 0.9,
         "via_drill": 0.45,
         "microvia_diameter": 0.3,
@@ -59,19 +59,23 @@
     "netclass_patterns": [
       {
         "netclass": "Power",
-        "pattern": "SUPPLY"
+        "pattern": "/SUPPLY"
       },
       {
         "netclass": "Power",
-        "pattern": "IN+"
+        "pattern": "VIN"
       },
       {
         "netclass": "Power",
-        "pattern": "IN-"
+        "pattern": "/A"
       },
       {
         "netclass": "Power",
-        "pattern": "TARGET"
+        "pattern": "/B"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "OUT"
       }
     ]
   }

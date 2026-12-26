@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "ampere_hunter")(type "KiCad")(uri "${KIPRJMOD}/ampere_hunter.kicad_sym")(options "")(descr "Ampere Hunter parts"))
+)

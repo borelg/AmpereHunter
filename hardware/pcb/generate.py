@@ -1,15 +1,14 @@
-"""Place the parts and connections of the Ampere Hunter v2 PCB (KiCad 7).
+"""Build the Ampere Hunter v2 PCB (KiCad 7): placement, tracks, power areas and ground planes.
 
-    python3 generate.py            writes the unrouted board and a .dsn file
-    python3 generate.py --finish   imports the routed .ses file, adds ground vias and fills the planes
+    python3 generate.py      writes ampere_hunter.kicad_pcb and .kicad_pro
 
-Route the .dsn file with freerouting between the two steps. This overwrites
-ampere_hunter.kicad_pcb, so do not run it after editing the board by hand.
+No autorouter is involved: every track is placed here on purpose. Running this
+overwrites the board, so do not run it after editing the board by hand.
+The connections must match the schematic; check.py compares the two.
 """
 import json
+import math
 import os
-import re
-import sys
 
 import pcbnew
 from pcbnew import FromMM, VECTOR2I
@@ -17,81 +16,110 @@ from pcbnew import FromMM, VECTOR2I
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = "/usr/share/kicad/footprints/"
 OUT = os.path.join(HERE, "ampere_hunter.kicad_pcb")
-TMP = os.environ.get("ROUTE_DIR", HERE)
-X0, Y0 = 100, 60                # board corner on the KiCad sheet, mm
-W, H = 43, 36                   # board size, mm
-XL, XR, YB = 10.2, 25.44, 33.2  # RP2040-Zero pin columns and first row; its pins are soldered in
+X0, Y0 = 100, 60            # board corner on the KiCad sheet, mm
+W, H, CORNER = 70, 44, 4    # board size and corner radius, mm
+ZX, ZB = 1.89, 29.62        # RP2040-Zero: its 5V pin; the row with GP0 to GP8 is 15.24 mm above
+P = 2.54
 
-L = [f"L{i}" for i in range(8)]
+L = [f"D{i}" for i in range(8)]
 G = [f"GP{i}" for i in range(8)]
-zero_left = {str(1 + i): (G + [None])[i] for i in range(9)}            # GP0 to GP8
-zero_right = dict(zip("123456789", [None, "GND", "3V3", None, None, "SCL", "SDA", "SWITCH", None]))
-zero_right["5"] = "ALERT"
+HDR, RES, CAP = "Connector_PinHeader_2.54mm", "Resistor_SMD", "Capacitor_SMD"
 
 # ref: (library, footprint, value, x, y, rotation, {pad: net})
 PARTS = {
-    "A1A": ("Connector_PinHeader_2.54mm", "PinHeader_1x09_P2.54mm_Vertical", "RP2040-Zero GP0-8", XL, YB, 180, zero_left),
-    "A1B": ("Connector_PinHeader_2.54mm", "PinHeader_1x09_P2.54mm_Vertical", "RP2040-Zero 5V-GP14", XR, YB, 180, zero_right),
-    "A1C": ("Connector_PinHeader_2.54mm", "PinHeader_1x05_P2.54mm_Vertical", "RP2040-Zero GP9-13", XL + 2.54, YB - 20.32, 90, {}),
-    "J3": ("Connector_PinHeader_2.54mm", "PinHeader_1x09_P2.54mm_Horizontal", "LOGIC", 4.2, 28.4, 180,
-           {**{str(1 + i): L[i] for i in range(8)}, "9": "GND"}),
-    "RN1": ("Resistor_SMD", "R_Array_Convex_4x0603", "4x1k", 14.5, 28, 0,
-            {"4": L[0], "3": L[1], "2": L[2], "1": L[3], "5": G[0], "6": G[1], "7": G[2], "8": G[3]}),
-    "RN2": ("Resistor_SMD", "R_Array_Convex_4x0603", "4x1k", 14.5, 18, 0,
-            {"4": L[4], "3": L[5], "2": L[6], "1": L[7], "5": G[4], "6": G[5], "7": G[6], "8": G[7]}),
-    # Target current runs in one direction: J1, F1, D1, C1 along the top, then R1, K1, J2 down the right side
-    "J1": ("Connector_JST", "JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical", "SUPPLY IN", 9.3, 3.7, 0, {"1": "SUPPLY", "2": "GND"}),
-    "F1": ("Fuse", "Fuse_1812_4532Metric_Pad1.30x3.40mm_HandSolder", "1.1A PTC", 18.6, 3.2, 0, {"1": "SUPPLY", "2": "IN+"}),
-    "D1": ("Diode_SMD", "D_SMB", "SMBJ5.0A", 18.6, 8, 180, {"1": "IN+", "2": "GND"}),
-    "C1": ("Capacitor_THT", "CP_Radial_D10.0mm_P5.00mm", "470uF", 28.5, 8.2, 90, {"1": "IN+", "2": "GND"}),
-    "R1": ("Resistor_SMD", "R_2512_6332Metric_Pad1.40x3.35mm_HandSolder", "0.15R", 38.65, 12.5, 270, {"1": "IN+", "2": "IN-"}),
-    "K1": ("Package_DIP", "DIP-6_W7.62mm", "TLP3543A", 30, 20.9, 0, {"1": "LED", "2": "GND", "4": "TARGET", "6": "IN-"}),
-    "J2": ("Connector_JST", "JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical", "TARGET OUT", 30.5, 32, 0, {"1": "TARGET", "2": "GND"}),
-    # Sensor with its input filter (R3, R4, C3) and supply filter (R7, C2)
-    "U1": ("Package_SO", "VSSOP-10_3x3mm_P0.5mm", "INA228", 30.5, 13.25, 0,
-           {"1": "GND", "2": "GND", "3": "ALERT", "4": "SDA", "5": "SCL", "6": "3V3A", "7": "GND", "8": "IN+",
+    # RP2040-Zero, soldered in through pin strips. Position: centre of its 5V pin. USB-C faces the left edge.
+    "A1": ("ampere_hunter", "RP2040-Zero", "RP2040-Zero", ZX, ZB, 0,
+           {**dict(zip("23456789", ["GND", "3V3", "CMP", "ALERT", "SCL", "SDA", "QH", "QM"])),
+            **{str(23 - i): G[i] for i in range(8)}}),
+    # Logic port along the top edge, with its series resistors
+    "J2": (HDR, "PinHeader_1x10_P2.54mm_Horizontal", "LOGIC", 8.9, 4.2, 90,
+           {**{str(i + 1): L[i] for i in range(8)}, "9": "GND"}),
+    "RN1": (RES, "R_Array_Convex_4x0603", "4x1k", 10.2, 9.6, 90,
+            {**{str(8 - i): L[i] for i in range(4)}, **{str(1 + i): G[i] for i in range(4)}}),
+    "RN2": (RES, "R_Array_Convex_4x0603", "4x1k", 20.6, 9.6, 90,
+            {**{str(8 - i): L[4 + i] for i in range(4)}, **{str(1 + i): G[4 + i] for i in range(4)}}),
+    # Measurement port on the right edge
+    "J1": (HDR, "PinHeader_1x04_P2.54mm_Horizontal", "MEASURE", W - 4.2, 18.19, 0,
+           {"1": "GND", "2": "SUPPLY", "3": "OUT", "4": "GND"}),
+    # Target current: J1, F1, D1, C3, R1, Q1 and back to J1
+    "F1": ("Fuse", "Fuse_1812_4532Metric", "2.6A PTC", 60.5, 9.3, 180, {"1": "SUPPLY", "2": "VIN"}),
+    "D1": ("Diode_SMD", "D_SMB", "SMBJ5.0A", 57.4, 13.6, 0, {"1": "VIN", "2": "GND"}),
+    "C3": ("Capacitor_Tantalum_SMD", "CP_EIA-7343-31_Kemet-D", "220uF 10V", 53.5, 5.2, 90, {"1": "VIN", "2": "GND"}),
+    "R1": (RES, "R_2512_6332Metric", "0.05R 1%", 49, 12.5, 270, {"1": "VIN", "2": "A"}),
+    "Q1": ("Package_SO", "SOIC-8_3.9x4.9mm_P1.27mm", "FDS4465", 49, 20.5, 90,
+           {**{p: "OUT" for p in "123"}, "4": "G1", **{p: "A" for p in "5678"}}),
+    "R2": (RES, "R_1206_3216Metric", "1R 1%", 55, 18.3, 270, {"1": "A", "2": "B"}),
+    "Q2": ("Package_TO_SOT_SMD", "SOT-23", "DMP2035U", 55, 23.2, 90, {"1": "G2", "2": "OUT", "3": "B"}),
+    "R3": (RES, "R_0805_2012Metric", "100R 1%", 58.5, 22.7, 270, {"1": "B", "2": "OUT"}),
+    "C1": (CAP, "C_1206_3216Metric", "10uF 16V", 62.3, 27.9, 270, {"1": "OUT", "2": "GND"}),
+    # Sensor, its input filter (R11, R12, C5) and supply filter (R13, C4)
+    "U1": ("Package_SO", "VSSOP-10_3x3mm_P0.5mm", "INA228", 39.5, 14.5, 0,
+           {"1": "GND", "2": "GND", "3": "ALERT", "4": "SDA", "5": "SCL", "6": "3V3A", "7": "GND", "8": "VIN",
             "9": "SNS-", "10": "SNS+"}),
-    "R3": ("Resistor_SMD", "R_0603_1608Metric", "10", 35.25, 10.2, 0, {"1": "SNS+", "2": "IN+"}),
-    "R4": ("Resistor_SMD", "R_0603_1608Metric", "10", 35.25, 14.8, 0, {"1": "SNS-", "2": "IN-"}),
-    "C3": ("Capacitor_SMD", "C_0603_1608Metric", "1uF", 35.35, 12.5, 90, {"1": "SNS-", "2": "SNS+"}),
-    "C2": ("Capacitor_SMD", "C_0603_1608Metric", "1uF", 31.5, 16.2, 0, {"1": "GND", "2": "3V3A"}),
-    "R7": ("Resistor_SMD", "R_0603_1608Metric", "10", 31.5, 17.9, 0, {"1": "3V3", "2": "3V3A"}),
-    "R2": ("Resistor_SMD", "R_0805_2012Metric_Pad1.20x1.40mm_HandSolder", "220", 21, 16, 0, {"1": "LED", "2": "SWITCH"}),
-    "R6": ("Resistor_SMD", "R_0805_2012Metric_Pad1.20x1.40mm_HandSolder", "2.2k", 21, 18.4, 0, {"1": "3V3", "2": "SDA"}),
-    "R5": ("Resistor_SMD", "R_0805_2012Metric_Pad1.20x1.40mm_HandSolder", "2.2k", 21, 20.8, 0, {"1": "3V3", "2": "SCL"}),
+    "R11": (RES, "R_0603_1608Metric", "10R", 44.25, 11.45, 0, {"1": "SNS+", "2": "VIN"}),
+    "R12": (RES, "R_0603_1608Metric", "10R", 44.25, 16.05, 0, {"1": "SNS-", "2": "OUT"}),
+    "C5": (CAP, "C_0603_1608Metric", "1uF", 44.35, 13.75, 90, {"1": "SNS-", "2": "SNS+"}),
+    "C4": (CAP, "C_0603_1608Metric", "1uF", 40.5, 17.45, 0, {"1": "GND", "2": "3V3A"}),
+    "R13": (RES, "R_0603_1608Metric", "10R", 40.5, 19.15, 0, {"1": "3V3", "2": "3V3A"}),
+    "R9": (RES, "R_0603_1608Metric", "2.2k", 31, 15.3, 0, {"1": "3V3", "2": "SDA"}),
+    "R10": (RES, "R_0603_1608Metric", "2.2k", 31, 17.3, 0, {"1": "3V3", "2": "SCL"}),
+    # Wake-up detector
+    "U2": ("Package_TO_SOT_SMD", "SOT-23-5", "TLV7021", 44, 27.5, 180,
+           {"1": "CMP", "2": "GND", "3": "OUT", "4": "REF", "5": "VIN"}),
+    "R6": (RES, "R_0603_1608Metric", "1k 1%", 39.6, 26.55, 0, {"1": "VIN", "2": "REF"}),
+    "R7": (RES, "R_0603_1608Metric", "100k 1%", 39.6, 24.65, 0, {"1": "GND", "2": "REF"}),
+    "C2": (CAP, "C_0603_1608Metric", "100nF", 39.6, 28.45, 0, {"1": "GND", "2": "VIN"}),
+    # Gate drivers. RN3 holds R4 (gate of Q2), R8 (Q1 on by default), the comparator pull-up and R5 (gate of Q1)
+    "Q3": ("Package_TO_SOT_SMD", "SOT-363_SC-70-6", "2N7002DW", 50.5, 32.5, 0,
+           {"1": "GND", "2": "QM", "3": "G1", "4": "GND", "5": "QH", "6": "G2"}),
+    "RN3": (RES, "R_Array_Convex_4x0603", "4x10k", 54.5, 32.5, 0,
+            {"1": "G2", "2": "QH", "3": "CMP", "4": "G1", "5": "VIN", "6": "3V3", "7": "3V3", "8": "VIN"}),
 }
-HOLES = [(3, 3), (40, 3), (3, 33), (40, 33)]
-BY_HAND = ["SUPPLY", "IN+", "IN-", "TARGET", "SNS+", "SNS-", "ALERT"]
-POWER = ["SUPPLY", "IN+", "IN-", "TARGET"]
-LABELS = [  # text, x, y, size
-    ("+SUPPLY-", 11, 8.7, .9), ("+TARGET-", 31.75, 28.6, .9),
-] + [(str(i), 6.9, 28.4 - 2.54 * i, .9) for i in range(8)] + [("G", 6.9, 8.08, .9)]
-BACK_LABELS = [
-    ("AMPERE", 17.8, 15.4, 1.5), ("HUNTER v2", 17.8, 17.8, 1.5), ("borelg/AmpereHunter", 17.8, 20.2, .8),
-    ("CERN-OHL-P-2.0", 17.8, 21.8, .8), ("UNTESTED PROTOTYPE", 17.8, 23.8, .8),
-    ("LOGIC: 3.3 V MAX", 17.8, 26.4, .9), ("SUPPLY: 5 V MAX", 17.8, 28.2, .9)]
-REFS = {"F1": (18.6, 3.2), "D1": (18.6, 8), "C1": (34.8, 2.2), "K1": (33.8, 23.4), "R1": (38.65, 12.5), "U1": (30.5, 13.25),
-        "R3": (35, 8.95), "R4": (35, 16.1), "C3": (32.8, 10.2), "C2": (28.6, 16.2), "R7": (28.6, 17.9),
-        "R2": (18.3, 16), "R6": (18.3, 18.4), "R5": (18.3, 20.8)}
+HOLES = [(4, 4), (W - 4, 4), (4, H - 4), (W - 4, H - 4)]
 
+# Solid copper for the target current on the top layer: net, outline. Everything else on this layer is ground.
+AREAS = [
+    ("SUPPLY", [(61.9, 7.6), (64.4, 7.6), (64.4, 19.8), (66.8, 19.8), (66.8, 21.7), (61.9, 21.7)]),
+    ("VIN", [(47.2, 7.4), (59.1, 7.4), (59.1, 11.4), (56.7, 11.4), (56.7, 14.9), (53.8, 14.9), (53.8, 11.4),
+             (52, 11.4), (51, 10.0), (47.2, 10.0)]),
+    ("A", [(47.2, 15.1), (51, 15.1), (51.4, 15.4), (56.1, 15.4), (56.1, 17.6), (51.4, 17.6), (51.4, 19.1), (46.8, 19.1), (46.8, 15.5)]),
+    ("B", [(53.9, 19), (59.5, 19), (59.5, 22.5), (56.1, 22.5), (55.6, 22.8), (54.4, 22.8), (53.9, 22.3)]),
+    ("OUT", [(46.7, 23), (52.6, 23), (52.6, 25.2), (55.3, 25.2), (55.3, 23.2), (60.3, 23.2), (60.3, 22.4),
+             (66.8, 22.4), (66.8, 24.3), (64.4, 24.3), (64.4, 27.1), (52, 28.4), (46.7, 28.4)]),
+]
 
-def set_widths(path):
-    """KiCad 7 scripts export every net in one class: give the router wider classes too."""
-    s = open(path).read()
-    a = s.index("(class kicad_default")
-    b = s.index("(circuit", a)
-    wide = [f'"{n}"' if "-" in n else n for n in POWER]
-    words = [w for w in s[a:b].split() if w not in wide + ["3V3"]]
-    end = s.index("(wiring", b)
-    rest = s[b:end]
-    rest = rest[:rest.rindex(")")]          # keep the parenthesis that closes "network"
-    out = " ".join(words) + "\n" + rest.replace("(width 200)", "(width 250)")
-    for name, group, width in (("Power", wide, 800), ("Supply", ["3V3"], 400)):
-        out += f"    (class {name} {' '.join(group)}\n" + rest.replace("(width 200)", f"(width {width})")
-    open(path, "w").write(s[:a] + out + "  )\n  " + s[end:])
-
-
+FRONT = [  # text, x, y, size, justify (l, c, r)
+    ("AMPERE HUNTER", 8.5, 36.6, 2.0, "l"), ("open-source power profiler", 8.5, 39.2, 1.0, "l"),
+    ("v2 prototype  CERN-OHL-P-2.0", 8.5, 41.2, .8, "l"),
+    ("GND", 64.3, 18.19, 1.0, "r"), ("VIN", 64.3, 20.73, 1.0, "r"), ("VOUT", 64.3, 23.27, 1.0, "r"),
+    ("GND", 66.8, 28.6, 1.0, "c"),
+    ("SENSOR", 38.6, 10.1, .9, "c"), ("WAKE-UP", 40.8, 22.7, .9, "c"), ("RANGE SWITCH", 52.2, 36.8, .9, "c"),
+    ("1.8 - 5 V   2 A MAX", 53, 40.2, 1.1, "c"),
+    ("LOGIC 3.3 V", 38.6, 4.2, 1.0, "c"),
+] + [(str(i), 8.9 + P * i, 6.35, .9, "c") for i in range(8)] + [("G", 8.9 + P * 8, 6.35, .9, "c"), ("nc", 8.9 + P * 9, 6.35, .8, "c")]
+BACK = [
+    ("AMPERE HUNTER v2", 35, 8, 2.0, "c"), ("github.com/borelg/AmpereHunter", 35, 11, 1.0, "c"),
+    ("VIN: clean supply, 1.8 to 5 V, 2 A max", 40, 16, 1.0, "c"),
+    ("VOUT: to the target", 40, 18.2, 1.0, "c"),
+    ("LOGIC 0-7: 3.3 V max", 40, 20.4, 1.0, "c"),
+    ("Connect USB before the supply", 40, 24, 1.0, "c"),
+    ("UNTESTED PROTOTYPE", 35, 38, 1.2, "c")]
+# Reference texts that need a position of their own
+REFS = {"RN1": (6.6, 9.6), "RN2": (17, 9.6), "F1": (60.5, 6.6), "D1": (57.4, 13.6), "C3": (49.3, 3.6), "R1": (49, 12.5),
+        "Q1": (49, 20.5), "R2": (57.4, 17.6), "Q2": (52.2, 21.6), "R3": (58.5, 20.4), "C1": (64.5, 29.4), "U1": (39.5, 14.5),
+        "R11": (44.2, 10.1), "R12": (43.1, 17.5), "C5": (46.4, 13.7), "C4": (37.7, 17.3), "R13": (43.4, 19.15),
+        "R9": (28.3, 14.6), "R10": (28.3, 17.3), "U2": (44, 25.1), "R6": (36.1, 26.55), "R7": (36.8, 24.2),
+        "C2": (36.8, 28.45), "Q3": (47.9, 30.6), "RN3": (59, 32.5)}
 INNER = (pcbnew.In1_Cu, pcbnew.In2_Cu)
+F, B = pcbnew.F_Cu, pcbnew.B_Cu
+
+
+GLOBAL = {"GND", "VIN", "OUT", "3V3", "SDA", "SCL", "ALERT", "CMP", "QH", "QM"}
+
+
+def name_of(net):
+    """KiCad writes a slash before the nets that the schematic names with plain labels."""
+    return net if net in GLOBAL else "/" + net
 
 
 def pt(x, y):
@@ -105,230 +133,282 @@ def write_project():
                 "microvia_diameter": .3, "microvia_drill": .1, "diff_pair_gap": .25, "diff_pair_width": .2,
                 "diff_pair_via_gap": .25, "bus_width": 12, "wire_width": 6, "line_style": 0,
                 "pcb_color": "rgba(0, 0, 0, 0.000)", "schematic_color": "rgba(0, 0, 0, 0.000)"}
+    power = [name_of(a[0]) for a in AREAS]
     with open(OUT.replace("_pcb", "_pro"), "w") as f:
         json.dump({"meta": {"filename": "ampere_hunter.kicad_pro", "version": 1},
                    "board": {"design_settings": {"rules": {
                        "min_clearance": .15, "min_track_width": .15, "min_copper_edge_clearance": .3,
-                       "min_through_hole_diameter": .3, "min_hole_to_hole": .25, "min_hole_clearance": .19, "min_via_diameter": .5}}},
+                       "min_through_hole_diameter": .3, "min_hole_to_hole": .25, "min_hole_clearance": .2,
+                       "min_via_diameter": .5}}},
                    "net_settings": {"meta": {"version": 3},
-                                    "classes": [cls("Default", .25, .6, .3), cls("Power", .8, .9, .45)],
-                                    "netclass_patterns": [{"netclass": "Power", "pattern": n} for n in POWER]}},
+                                    "classes": [cls("Default", .25, .6, .3), cls("Power", 1.2, .9, .45)],
+                                    "netclass_patterns": [{"netclass": "Power", "pattern": n} for n in power]}},
                   f, indent=2)
         f.write("\n")
 
 
-def build():
-    b = pcbnew.BOARD()
-    b.SetCopperLayerCount(4)
-    for layer in INNER:  # ground only: no tracks
-        b.SetLayerType(layer, pcbnew.LT_POWER)
-    ds = b.GetDesignSettings()
-    ds.m_TrackMinWidth = FromMM(.15)
-    ds.m_CopperEdgeClearance = FromMM(.3)
-    names = {n for p in PARTS.values() for n in p[6].values() if n}
-    nets = {}
-    for n in sorted(names):
-        nets[n] = pcbnew.NETINFO_ITEM(b, n)
-        b.Add(nets[n])
-    for ref, (lib, fp, val, x, y, rot, pads) in PARTS.items():
-        f = pcbnew.FootprintLoad(LIB + lib + ".pretty", fp)
-        f.SetReference(ref); f.SetValue(val); f.SetPosition(pt(x, y)); f.SetOrientationDegrees(rot)
-        f.SetFPID(pcbnew.LIB_ID(lib, fp))
-        b.Add(f)
-        if ref == "A1C":  # the three pin rows form one ring, so their outlines touch on purpose
-            for g in [g for g in f.GraphicalItems() if g.GetLayer() == pcbnew.F_CrtYd]:
-                f.Delete(g)
+class Board:
+    def __init__(self):
+        b = self.b = pcbnew.BOARD()
+        b.SetCopperLayerCount(4)
+        for layer in INNER:                     # ground only: no tracks
+            b.SetLayerType(layer, pcbnew.LT_POWER)
+        ds = b.GetDesignSettings()
+        ds.m_TrackMinWidth = FromMM(.15)
+        ds.m_CopperEdgeClearance = FromMM(.3)
+        self.nets = {}
+        for n in sorted({name_of(n) for p in PARTS.values() for n in p[6].values()}):
+            self.nets[n] = pcbnew.NETINFO_ITEM(b, n)
+            b.Add(self.nets[n])
+
+    def footprint(self, ref, lib, name, value, x, y, rot, pads):
+        f = pcbnew.FootprintLoad((HERE + "/" if lib == "ampere_hunter" else LIB) + lib + ".pretty", name)
+        f.SetReference(ref); f.SetValue(value); f.SetPosition(pt(x, y)); f.SetOrientationDegrees(rot)
+        f.SetFPID(pcbnew.LIB_ID(lib, name))
+        self.b.Add(f)
         for p in f.Pads():
-            n = pads.get(p.GetNumber())
-            if n:
-                p.SetNet(nets[n])
+            if p.GetNumber() in pads:
+                p.SetNet(self.nets[name_of(pads[p.GetNumber()])])
         r = f.Reference()
         r.SetTextSize(VECTOR2I(FromMM(.8), FromMM(.8))); r.SetTextThickness(FromMM(.12))
         if ref in REFS:
-            r.SetPosition(pt(*REFS[ref])); r.SetTextAngleDegrees(rot if ref in ("C1", "C3") else 0)
-        if ref.startswith(("A1", "J")):
+            r.SetPosition(pt(*REFS[ref])); r.SetTextAngleDegrees(0)
+        else:
             r.SetVisible(False)
-    for i, (x, y) in enumerate(HOLES):
-        f = pcbnew.FootprintLoad(LIB + "MountingHole.pretty", "MountingHole_2.2mm_M2")
-        f.SetReference(f"H{i + 1}"); f.SetPosition(pt(x, y)); f.Reference().SetVisible(False)
-        b.Add(f)
-    s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_RECT)
-    s.SetStart(pt(0, 0)); s.SetEnd(pt(W, H)); s.SetLayer(pcbnew.Edge_Cuts); s.SetWidth(FromMM(.1))
-    b.Add(s)
-    for layer, labels in ((pcbnew.F_SilkS, LABELS), (pcbnew.B_SilkS, BACK_LABELS)):
-        for t, x, y, size in labels:
-            o = pcbnew.PCB_TEXT(b)
-            o.SetText(t); o.SetPosition(pt(x, y)); o.SetLayer(layer); o.SetMirrored(layer == pcbnew.B_SilkS)
-            o.SetTextSize(VECTOR2I(FromMM(size), FromMM(size))); o.SetTextThickness(FromMM(max(.12, size * .15)))
-            b.Add(o)
-    # Tracks that matter for accuracy or that the router cannot place, drawn by hand.
-    def pad(r, n):
-        q = next(p for p in b.FindFootprintByReference(r).Pads() if p.GetNumber() == n).GetPosition()
-        return pcbnew.ToMM(q.x) - X0, pcbnew.ToMM(q.y) - Y0
+        return f
 
-    def track(net, width, *path, layer=pcbnew.F_Cu):
+    def pad(self, ref, number):
+        q = next(p for p in self.b.FindFootprintByReference(ref).Pads() if p.GetNumber() == number).GetPosition()
+        return round(pcbnew.ToMM(q.x) - X0, 4), round(pcbnew.ToMM(q.y) - Y0, 4)
+
+    def track(self, net, width, *path, layer=F):
         for p, q in zip(path, path[1:]):
-            t = pcbnew.PCB_TRACK(b)
+            if math.dist(p, q) < 1e-6:
+                continue
+            t = pcbnew.PCB_TRACK(self.b)
             t.SetStart(pt(*p)); t.SetEnd(pt(*q)); t.SetWidth(FromMM(width)); t.SetLayer(layer)
-            t.SetNet(nets[net]); t.SetLocked(True); b.Add(t)
+            t.SetNet(self.nets[name_of(net)]); self.b.Add(t)
 
-    def via(net, p, size=.6, drill=.3):
-        v = pcbnew.PCB_VIA(b)
-        v.SetPosition(pt(*p)); v.SetWidth(FromMM(size)); v.SetDrill(FromMM(drill))
-        v.SetNet(nets[net]); v.SetLocked(True); b.Add(v)
+    def via(self, net, *points, size=.6, drill=.3):
+        for p in points:
+            v = pcbnew.PCB_VIA(self.b)
+            v.SetPosition(pt(*p)); v.SetWidth(FromMM(size)); v.SetDrill(FromMM(drill))
+            v.SetNet(self.nets[name_of(net)]); self.b.Add(v)
 
-    # Target current, on the top layer only
-    x1, y1 = pad("J1", "1")
-    x2, y2 = pad("F1", "1")
-    track("SUPPLY", 1.2, (x1, y1), (x1 + 2.2, y1 - 2.2), (x2 - .3, y1 - 2.2), (x2, y1 - 1.9), (x2, y2))
-    dx, dy = pad("D1", "1")
-    cx, cy = pad("C1", "1")
-    rx, ry = pad("R1", "1")
-    track("IN+", 1.5, pad("F1", "2"), (pad("F1", "2")[0], dy))
-    track("IN+", 1.5, (dx, dy), (cx - .2, dy), (cx, cy))
-    track("IN+", 1.5, (cx, cy), (rx - 1.25, cy), (rx, ry))
-    sx, sy = pad("R1", "2")
-    kx, ky = pad("K1", "6")
-    track("IN-", 1.5, (sx, sy), (sx, ky - .8), (kx, ky))
-    tx, ty = pad("K1", "4")
-    jx, jy = pad("J2", "1")
-    track("TARGET", 1.2, (tx, ty), (tx, 28), (tx - .9, 28.9), (jx + .9, 28.9), (jx, 29.8), (jx, jy))
-    # Kelvin sensing: from the inner edges of R1 through the filter, mirrored about the middle of R1
-    mid = (ry + sy) / 2
-    for net, sns, res, cap, pin, m in (("IN+", "SNS+", "R3", "2", "10", -1), ("IN-", "SNS-", "R4", "1", "9", 1)):
-        fx, fy = pad(res, "2")
+    def zone(self, net, layer, outline, priority=0, solid=False):
+        z = pcbnew.ZONE(self.b)
+        z.SetLayer(layer); z.SetNet(self.nets[name_of(net)]); z.SetLocalClearance(FromMM(.25)); z.SetMinThickness(FromMM(.25))
+        z.SetThermalReliefGap(FromMM(.25)); z.SetThermalReliefSpokeWidth(FromMM(.5))
+        z.SetAssignedPriority(priority); z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
+        if solid:
+            z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
+        o = z.Outline(); o.NewOutline()
+        for p in outline:
+            o.Append(pt(*p))
+        self.b.Add(z)
+
+    def text(self, layer, items):
+        just = {"l": pcbnew.GR_TEXT_H_ALIGN_LEFT, "c": pcbnew.GR_TEXT_H_ALIGN_CENTER, "r": pcbnew.GR_TEXT_H_ALIGN_RIGHT}
+        for t, x, y, size, align in items:
+            o = pcbnew.PCB_TEXT(self.b)
+            o.SetText(t); o.SetPosition(pt(x, y)); o.SetLayer(layer); o.SetMirrored(layer == pcbnew.B_SilkS)
+            o.SetHorizJustify(just[align])
+            o.SetTextSize(VECTOR2I(FromMM(size), FromMM(size))); o.SetTextThickness(FromMM(max(.12, size * .15)))
+            self.b.Add(o)
+
+    def outline(self):
+        def add(shape):
+            shape.SetLayer(pcbnew.Edge_Cuts); shape.SetWidth(FromMM(.1)); self.b.Add(shape)
+        r, k = CORNER, CORNER * (1 - math.sqrt(.5))
+        for p, q in (((r, 0), (W - r, 0)), ((W, r), (W, H - r)), ((W - r, H), (r, H)), ((0, H - r), (0, r))):
+            s = pcbnew.PCB_SHAPE(self.b, pcbnew.SHAPE_T_SEGMENT); s.SetStart(pt(*p)); s.SetEnd(pt(*q)); add(s)
+        for a, m, c in (((0, r), (k, k), (r, 0)), ((W - r, 0), (W - k, k), (W, r)),
+                        ((W, H - r), (W - k, H - k), (W - r, H)), ((r, H), (k, H - k), (0, H - r))):
+            s = pcbnew.PCB_SHAPE(self.b, pcbnew.SHAPE_T_ARC); s.SetArcGeometry(pt(*a), pt(*m), pt(*c)); add(s)
+
+
+def lane(start, y, end, c=.5):
+    """Vertical, horizontal, vertical, with 45 degree corners."""
+    (x1, y1), (x2, y2) = start, end
+    d = 1 if x2 > x1 else -1
+    a, b = (1 if y > y1 else -1), (1 if y2 > y else -1)
+    return [start, (x1, y - a * c), (x1 + d * c, y), (x2 - d * c, y), (x2, y + b * c), end]
+
+
+def route(k):
+    pad, track, via = k.pad, k.track, k.via
+    # --- Logic inputs: header, resistor, RP2040-Zero, all on the top layer
+    for i in range(8):
+        rn, j = ("RN1", i) if i < 4 else ("RN2", i - 4)
+        (hx, hy), (rx, ry) = pad("J2", str(i + 1)), pad(rn, str(8 - j))
+        track(L[i], .25, *lane((hx, hy), 7.4 if j in (0, 3) else 5.9 + .5 * j, (rx, ry), min(.4, abs(hx - rx) / 2)))
+        track(G[i], .25, *lane(pad(rn, str(1 + j)), 11.5 + .5 * j, pad("A1", str(23 - i)), .4))
+
+    # --- Kelvin sensing: one thin track from the inner edge of each current pad, through the filter
+    r1x, r1y = pad("R1", "1")
+    fx, fy = pad("R11", "2")
+    track("VIN", .25, (r1x, r1y + .5), (r1x, fy - .5), (r1x - .5, fy), (fx, fy))
+    q1x, q1y = pad("Q1", "1")
+    fx, fy = pad("R12", "2")
+    track("OUT", .25, (q1x, q1y - .6), (q1x, 21.6), (46.2, 21.6 - (q1x - 46.2)), (46.2, fy + 1.13), (fx, fy))
+    for net, res, cap, pin, m in (("SNS+", "R11", "2", "10", -1), ("SNS-", "R12", "1", "9", 1)):
         gx, gy = pad(res, "1")
-        qx, qy = pad("C3", cap)
+        cx, cy = pad("C5", cap)
         px, py = pad("U1", pin)
-        track(net, .25, (rx, mid + m * 2.7), (rx, mid + m * 1.9), (fx + .4, mid + m * 1.9), (fx, fy))
-        track(sns, .25, (gx, gy), (gx, qy + m * (qx - gx)), (qx, qy))
-        track(sns, .2, (px, py), (33.8, py), (33.8 + abs(qy - py), qy), (qx, qy))
-    # Sensor supply, ground pins and voltage reading
+        track(net, .25, (gx, gy), (gx, cy + m * (cx - gx)), (cx, cy))
+        track(net, .2, (px, py), (42.8, py), (42.8 + abs(cy - py), cy), (cx, cy))
+
+    # --- Sensor: supply filter, ground, supply voltage input
     vx, vy = pad("U1", "6")
-    c2x, c2y = pad("C2", "2")
-    track("3V3A", .3, (vx, vy), (vx, c2y - abs(vx - c2x)), (c2x, c2y), pad("R7", "2"))
-    gx, gy = pad("C2", "1")
+    cx, cy = pad("C4", "2")
+    track("3V3A", .3, (vx, vy), (vx, cy - abs(vx - cx)), (cx, cy), pad("R13", "2"))
+    gx, gy = pad("C4", "1")
     track("GND", .4, (gx, gy), (gx - 1, gy)); via("GND", (gx - 1, gy))
     px, py = pad("U1", "7")
-    track("GND", .25, (px, py), (30.4, py)); via("GND", (30.4, py))
+    track("GND", .25, (px, py), (39.4, py)); via("GND", (39.4, py + .05))
     for n in "12":
         px, py = pad("U1", n)
-        track("GND", .25, (px, py), (29.6, py))
-    track("GND", .25, (29.6, 12.25), (29.6, 12.75)); via("GND", (29.6, 12.4))
+        track("GND", .25, (px, py), (38.6, py))
+    track("GND", .25, (38.6, 13.5), (38.6, 14.0)); via("GND", (38.6, 13.65))
     px, py = pad("U1", "8")
-    track("IN+", .25, (px, py), (31.3, py), (31.15, py - .15), (31.15, 12.5)); via("IN+", (31.15, 12.4))
-    track("IN+", .25, (31.15, 12.4), (31.15, cy + 2.65), (cx, cy), layer=pcbnew.B_Cu)
-    # Data-ready line, on the bottom layer to stay clear of the supply filter
-    px, py = pad("U1", "3")
-    ax, ay = pad("A1B", "5")
-    track("ALERT", .2, (px, py), (29.3, py), (29.55, py + .25)); via("ALERT", (29.55, py + .3))
-    track("ALERT", .25, (29.55, py + .3), (29.55, 14.6), (28.95, 15.2), (28.95, ay - (28.95 - ax)), (ax, ay),
-          layer=pcbnew.B_Cu)
-    # Sensor clock, also below the filter
-    px, py = pad("U1", "5")
-    ax, ay = pad("A1B", "6")
-    track("SCL", .2, (px, py), (px, py + .8)); via("SCL", (px, py + .8))
-    track("SCL", .25, (px, py + .8), (px, ay - (px - ax)), (ax, ay), layer=pcbnew.B_Cu)
-    # Logic inputs: eight parallel lanes, one between each pair of RP2040-Zero pins
-    for i, net in enumerate(L):
-        lx, ly = pad("J3", str(i + 1))
-        lane = YB - 2.54 * i - 1.27
-        qx, qy = pad("RN1" if i < 4 else "RN2", str(4 - i % 4))
-        track(net, .25, (lx, ly), (5.3, ly), (5.3 + lane - ly, lane), (10.7, lane), (10.7 + abs(lane - qy), qy), (qx, qy))
-        # and back to the RP2040-Zero on the bottom layer
-        qx, qy = pad("RN1" if i < 4 else "RN2", str(5 + i % 4))
-        gx, gy = pad("A1A", str(i + 1))
-        track(G[i], .25, (qx, qy), (16.7, qy)); via(G[i], (16.7, qy))
-        track(G[i], .25, (16.7, qy), (16.2, qy), (16.2 - abs(gy - qy), gy), (gx, gy), layer=pcbnew.B_Cu)
-    # Several ground vias beside the protection diode, outside its pad
-    gx, gy = pad("D1", "2")
-    track("GND", 1.2, (gx, gy), (gx, gy + 1.95))
-    for x in (gx - .8, gx, gx + .8):
-        via("GND", (x, gy + 1.95))
-    track("GND", .6, (gx - .8, gy + 1.95), (gx + .8, gy + 1.95))
-    for layer in INNER:
-        plane(b, layer)
-    b.BuildConnectivity()
-    return b
+    track("VIN", .2, (px, py), (40.4, py), (40.15, py - .25), (40.15, 13.65)); via("VIN", (40.15, 13.65))
+    # Unmeasured supply for the sensor's voltage input and the wake-up detector, on the bottom layer
+    via("VIN", (47.8, 8.2), (37.9, 26.55), (41.55, 27.5))
+    track("VIN", .3, (47.8, 8.2), (41.15, 8.2), (40.15, 9.2), (40.15, 13.65), (40.15, 27.2), (40.45, 27.5), (41.55, 27.5), layer=B)
+    track("VIN", .3, (40.15, 26.55), (37.9, 26.55), layer=B)
+
+    # --- Wake-up detector
+    track("VIN", .25, (37.9, 26.55), pad("R6", "1"))
+    track("VIN", .25, (41.55, 27.5), (41.55, 28.45))
+    track("VIN", .3, pad("C2", "2"), pad("U2", "5"))
+    track("REF", .25, pad("U2", "4"), pad("R6", "2"))
+    track("REF", .25, pad("R6", "2"), pad("R7", "2"))
+    track("OUT", .25, pad("U2", "3"), (47.2, 26.55))
+    track("GND", .25, pad("U2", "2"), (43.95, 27.5)); via("GND", (43.95, 27.5))
+    for ref in ("R7", "C2"):
+        gx, gy = pad(ref, "1")
+        d = -1 if ref == "R7" else 1
+        track("GND", .3, (gx, gy), (gx, gy + d * 1.05)); via("GND", (gx, gy + d * 1.05))
+
+    # --- Digital lines leaving the RP2040-Zero: I2C, ALERT and CMP below, range control and 3.3 V above
+    ends = {"SDA": (34.3, 15.3), "SCL": (34.9, 15.9), "ALERT": (35.5, 14.5)}
+    for n, (net, pin) in enumerate((("SDA", "7"), ("SCL", "6"), ("ALERT", "5"))):
+        track(net, .2, *lane(pad("A1", pin), 31.4 + .5 * n, ends[net], .4), layer=B)
+        via(net, ends[net])
+    px, py = pad("U1", "3"); track("ALERT", .2, (px, py), ends["ALERT"])
+    px, py = pad("U1", "4"); track("SDA", .2, (px, py), (36.4, py), (36.1, 15.3), ends["SDA"], pad("R9", "2"))
+    px, py = pad("U1", "5"); track("SCL", .2, (px, py), (36.4, py), (36.0, 15.9), ends["SCL"], (33.3, 15.9),
+                                   (31.9, 17.3), pad("R10", "2"))
+    cx, cy = pad("U2", "1")
+    track("CMP", .2, *lane(pad("A1", "4"), 33.7, (44.7, 30), .4), layer=B); via("CMP", (44.7, 30))
+    track("CMP", .2, (44.7, 30), (cx, 29.56), (cx, cy))
+    track("CMP", .2, (44.3, 33.7), (45, 33), (52.6, 33), layer=B); via("CMP", (52.6, 33))
+    track("CMP", .2, (52.6, 33), (52.7, 32.9), pad("RN3", "3"))
+    # Range control
+    x, y = pad("Q3", "2")
+    track("QM", .2, *lane(pad("A1", "9"), 31.6, (47.2, 31.6), .4)[:3], (47.2, 31.6), (48.1, y), (x, y))
+    track("QH", .2, *lane(pad("A1", "8"), 32.1, (45.6, 32.1), .4)[:3], (45.45, 32.1), (45.6, 32.25)); via("QH", (45.6, 32.25), (52.6, 32.1))
+    track("QH", .2, (45.6, 32.25), (45.75, 32.1), (52.6, 32.1), layer=B)
+    x, y = pad("Q3", "5")
+    track("QH", .2, (x, y), (52.2, y), (52.6, 32.1), pad("RN3", "2"))
+    # 3.3 V
+    zx, zy = pad("A1", "3")
+    track("3V3", .4, *lane((zx, zy), 32.85, (36.4, 32.85), .6)[:3], (36.4, 32.85), (38.95, 35.4), (57, 35.4), (57.8, 34.6),
+          (57.8, 33.3), (57, 32.5), (55.4, 32.5))
+    track("3V3", .4, pad("RN3", "6"), pad("RN3", "7"))
+    via("3V3", (36.4, 32.85), (36.4, 19.15))
+    track("3V3", .4, (36.4, 32.85), (36.4, 19.15), layer=B)
+    track("3V3", .3, (36.4, 19.15), pad("R13", "1"))
+    r9, r10 = pad("R9", "1"), pad("R10", "1")
+    track("3V3", .3, (36.4, 19.15), (31.0, 19.15), (r10[0], 18.33), r10, r9)
+
+    # --- Gate drivers: G1 (Q1) and G2 (Q2) cross under the current path on the bottom layer
+    gx, gy = pad("Q1", "4")
+    track("G1", .25, (gx, gy), (gx, 21.2)); via("G1", (gx, 21.2), (50.5, 30))
+    track("G1", .25, (gx, 21.2), (gx, 29.59), (50.5, 30), layer=B)
+    x, y = pad("Q3", "3")
+    track("G1", .2, (50.5, 30), (50.5, y - .4), (50.1, y), (x, y))
+    rx, ry = pad("RN3", "4")
+    track("G1", .2, (x, y), (x, 34.2), (x + .4, 34.6), (rx - .4, 34.6), (rx, 34.2), (rx, ry))
+    gx, gy = pad("Q2", "1")
+    track("G2", .25, (gx, gy), (gx, 25.6)); via("G2", (gx, 25.6), (gx, 29.6))
+    track("G2", .25, (gx, 25.6), (gx, 29.6), layer=B)
+    rx, ry = pad("RN3", "1")
+    x, y = pad("Q3", "6")
+    track("G2", .25, (gx, 29.6), (gx, ry - .45), (rx, ry)); track("G2", .2, (x, y), (x + .55, ry), (rx, ry))
+    # Pull-up supply for both gates
+    via("VIN", (56.9, 10.7), (56.9, 31.3), (56.9, 33.7))
+    track("VIN", .3, (56.9, 10.7), (56.9, 33.7), layer=B)
+    track("VIN", .25, (56.9, 31.3), pad("RN3", "8")); track("VIN", .25, (56.9, 33.7), pad("RN3", "5"))
+    x, y = pad("Q3", "1"); track("GND", .25, (x, y), (x, 31)); via("GND", (x, 31))
+    x, y = pad("Q3", "4"); track("GND", .25, (x, y), (x, 33.9)); via("GND", (x, 33.9), size=.5)
+
+    # --- Solid ground connections where large currents can flow
+    x, y = pad("D1", "2"); track("GND", 1.2, (x, y), (x, y + 2)); via("GND", (x - .8, y + 2), (x, y + 2), (x + .8, y + 2))
+    x, y = pad("C3", "2"); track("GND", 1.0, (x, y), (x + 2.6, y)); via("GND", (x + 1.8, y - .4), (x + 1.8, y + .5), (x + 2.6, y))
+    x, y = pad("C1", "2"); track("GND", 1.0, (x, y), (x, y + 1.6)); via("GND", (x - .7, y + 1.5), (x, y + 1.6), (x + .7, y + 1.5))
 
 
-def import_routes(b, path):
-    """Add the router's tracks and vias (KiCad 7 can only import them from its GUI)."""
-    s = open(path).read()
-    unit = int(re.search(r"\(resolution um (\d+)\)", s[s.index("(routes"):]).group(1))
-    nm = lambda v: round(float(v) * 1000 / unit)
-    layers = {"F.Cu": pcbnew.F_Cu, "B.Cu": pcbnew.B_Cu}
-    for chunk in s[s.index("(network_out"):].split("(net ")[1:]:
-        net = b.FindNet(re.match(r'"?([^"\s]+)"?', chunk).group(1))
-        assert net
-        if net.GetNetname() in BY_HAND:  # a second track here would spoil the sensing at R1
-            continue
-        for layer, width, coords in re.findall(r"\(path (\S+) (\S+)([^)]*)\)", chunk):
-            c = [nm(v) for v in coords.split()]
-            pts = [VECTOR2I(x, -y) for x, y in zip(c[::2], c[1::2])]
-            for p, q in zip(pts, pts[1:]):
-                t = pcbnew.PCB_TRACK(b)
-                t.SetStart(p); t.SetEnd(q); t.SetWidth(nm(width)); t.SetLayer(layers[layer]); t.SetNet(net)
-                b.Add(t)
-        for size, drill, x, y in re.findall(r'\(via "?Via\[0-3\]_(\d+):(\d+)_um"? (\S+) (\S+)', chunk):
-            v = pcbnew.PCB_VIA(b)
-            v.SetPosition(VECTOR2I(nm(x), -nm(y))); v.SetWidth(FromMM(int(size) / 1000))
-            v.SetDrill(FromMM(int(drill) / 1000)); v.SetNet(net); b.Add(v)
+def inside(x, y, poly):
+    hit = False
+    for (xa, ya), (xb, yb) in zip(poly, poly[1:] + poly[:1]):
+        if (ya > y) != (yb > y) and x < (xb - xa) * (y - ya) / (yb - ya) + xa:
+            hit = not hit
+    return hit
 
 
-def plane(b, layer):
-    z = pcbnew.ZONE(b)
-    z.SetLayer(layer); z.SetNet(b.FindNet("GND")); z.SetLocalClearance(FromMM(.25)); z.SetMinThickness(FromMM(.2))
-    z.SetThermalReliefGap(FromMM(.25)); z.SetThermalReliefSpokeWidth(FromMM(.5))
-    z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
-    o = z.Outline(); o.NewOutline()
-    for x, y in ((.4, .4), (W - .4, .4), (W - .4, H - .4), (.4, H - .4)):
-        o.Append(pt(x, y))
-    b.Add(z)
-
-
-def stitch(b, step=2.0):
+def stitch(k, step=2.0):
     """Join the four ground layers with vias wherever there is room."""
-    gnd = b.FindNet("GND")
-    size, drill, gap = FromMM(.6), FromMM(.3), FromMM(.25)
-    items = [(p, p.GetNetname() != "GND" or True) for p in b.GetPads()]
-    items += [(t, t.GetNetname() != "GND" or t.GetClass() == "PCB_VIA") for t in b.GetTracks()]
-    items = [i for i, keep in items if keep]
-    texts = [d.GetBoundingBox() for d in b.GetDrawings() if d.GetClass() == "PTEXT"]
-    n = 0
-    nx, ny = int((W - 1.6) / step), int((H - 1.6) / step)
+    r, gap = .3, .25
+    items = list(k.b.GetPads()) + list(k.b.GetTracks())
+    texts = [d.GetBoundingBox() for d in k.b.GetDrawings() if d.GetClass() == "PTEXT"]
+    texts += [f.Reference().GetBoundingBox() for f in k.b.GetFootprints() if f.Reference().IsVisible()]
+    ring = [(math.cos(a * math.pi / 4) * (r + gap), math.sin(a * math.pi / 4) * (r + gap)) for a in range(8)] + [(0, 0)]
+    nx, ny, n = int((W - 1.8) / step), int((H - 1.8) / step), 0
     for i in range(nx + 1):
         for j in range(ny + 1):
-            p = pt(.8 + i * (W - 1.6) / nx, .8 + j * (H - 1.6) / ny)
-            if any(it.HitTest(p, size // 2 + gap) for it in items) or any(t.Contains(p) for t in texts):
+            x, y = .9 + i * (W - 1.8) / nx, .9 + j * (H - 1.8) / ny
+            corner = [(cx, cy) for cx in (CORNER, W - CORNER) for cy in (CORNER, H - CORNER)
+                      if (x < CORNER or x > W - CORNER) and (y < CORNER or y > H - CORNER)
+                      and abs(cx - x) <= CORNER and abs(cy - y) <= CORNER]
+            if corner and math.dist(corner[0], (x, y)) > CORNER - .8:
                 continue
-            v = pcbnew.PCB_VIA(b)
-            v.SetPosition(p); v.SetWidth(size); v.SetDrill(drill); v.SetNet(gnd); b.Add(v)
+            if any(math.dist((x, y), h) < 3 for h in HOLES):
+                continue
+            if any(inside(x + dx, y + dy, a[1]) for a in AREAS for dx, dy in ring):
+                continue
+            if any(t.HitTest(pt(x, y), FromMM(r + gap)) for t in items) or any(t.Contains(pt(x, y)) for t in texts):
+                continue
+            k.via("GND", (round(x, 3), round(y, 3)))
             n += 1
     print("ground stitching vias", n)
 
 
-def finish(b):
-    stitch(b)
-    for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
-        plane(b, layer)
-    pcbnew.ZONE_FILLER(b).Fill(b.Zones())
+def main():
+    k = Board()
+    for ref, p in PARTS.items():
+        k.footprint(ref, *p)
+    for i, (x, y) in enumerate(HOLES):
+        k.footprint(f"H{i + 1}", "MountingHole", "MountingHole_2.7mm_M2.5", "M2.5", x, y, 0, {}).SetAttributes(pcbnew.FP_EXCLUDE_FROM_BOM | pcbnew.FP_EXCLUDE_FROM_POS_FILES | pcbnew.FP_BOARD_ONLY)
+    k.outline()
+    k.text(pcbnew.F_SilkS, FRONT)
+    k.text(pcbnew.B_SilkS, BACK)
+    route(k)
+    stitch(k)
+    for i, (net, outline) in enumerate(AREAS):
+        k.zone(net, F, outline, priority=i + 1, solid=True)
+    edge = [(.4, .4), (W - .4, .4), (W - .4, H - .4), (.4, H - .4)]
+    for layer in (F, *INNER, B):
+        k.zone("GND", layer, edge)
+    k.b.BuildConnectivity()
+    pcbnew.SaveBoard(OUT, k.b)
+    write_project()
+    board = pcbnew.LoadBoard(OUT)               # reload so that the design rules apply to the fill
+    pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    pcbnew.SaveBoard(OUT, board)
+    write_project()
+    print("nets", board.GetNetCount() - 1, "tracks and vias", len(board.GetTracks()))
 
 
 if __name__ == "__main__":
-    dsn, ses = (os.path.join(TMP, "ampere_hunter" + e) for e in (".dsn", ".ses"))
-    board = build()
-    if "--finish" in sys.argv:
-        pcbnew.SaveBoard(OUT, board)
-        write_project()
-        board = pcbnew.LoadBoard(OUT)
-        import_routes(board, ses)
-        finish(board)
-        pcbnew.SaveBoard(OUT, board)
-        write_project()
-    else:
-        pcbnew.SaveBoard(OUT, board)
-        write_project()
-        assert pcbnew.ExportSpecctraDSN(pcbnew.LoadBoard(OUT), dsn)
-        set_widths(dsn)
-    print("nets", board.GetNetCount() - 1, "tracks", len(board.GetTracks()))
+    main()

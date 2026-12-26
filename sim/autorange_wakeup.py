@@ -13,7 +13,7 @@ NETLIST = """wake-up
 Vs s 0 {{vin}}
 Rs s in 0.05
 Cin in 0 10u
-R1 in a 0.1
+R1 in a 0.05
 R2 a b 1
 R3 b out 100
 * Q1: drain on the supply side, source on the target side, body diode a -> out
@@ -70,7 +70,7 @@ def lowest(vin, istep, cout, td):
 if __name__ == "__main__":
     cases = [(vin, istep, cout, td)
              for vin in (3.3, 1.8) for td in (1e-6, 150e-6)
-             for istep in (0.05, 0.3, 1.0) for cout in (4.7e-6, 10e-6, 22e-6)]
+             for istep in (0.05, 0.3, 1.0, 2.0) for cout in (4.7e-6, 10e-6, 22e-6)]
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         results = list(pool.map(lambda case: lowest(*case), cases))
     print("Supply  Trigger            Step     Capacitor  Dip      Dip once settled")

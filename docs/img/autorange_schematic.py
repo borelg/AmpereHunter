@@ -47,7 +47,7 @@ def box(x, y, w, h):
 terminal((-3, 0))
 text((-3.3, -.1), "J1 supply +", 11, "firebrick", "right")
 wire((-2.9, 0), (2, 0))
-part(e.Resistor, (2, 0), (6, 0), "R1 0.1Ω")
+part(e.Resistor, (2, 0), (6, 0), "R1 0.05Ω")
 part(e.Resistor, (6, 0), (10, 0), "R2 1Ω")
 part(e.Resistor, (10, 0), (14, 0), "R3 100Ω")
 wire((14, 0), (20, 0))

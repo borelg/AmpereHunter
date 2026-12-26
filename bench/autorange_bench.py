@@ -18,7 +18,7 @@ LSB = 312.5e-9                     # V per step of the shunt reading
 FULL_SCALE = 0.16384               # V
 CONVERSION_US = (50, 84, 150, 280, 540, 1052, 2074, 4120)
 THRESHOLD = 1 / 101                # comparator threshold, as a share of the supply
-NOMINAL = {"L": 101.1, "M": 1.13, "H": 0.11}      # ohm, including the MOSFET
+NOMINAL = {"L": 101.08, "M": 1.08, "H": 0.06}      # ohm, including the MOSFET
 LOWER = {"H": "M", "M": "L"}
 DOWN_SHARE = 0.5                   # go down only well below the comparator threshold
 DOWN_COUNT = 8                     # consecutive samples needed to go down
@@ -249,7 +249,7 @@ if rp2:
         maker, device = m.board.read(0x3E, 2), m.board.read(0x3F, 2) >> 4
         print("Sensor:", "INA228 found" if (maker, device) == (0x5449, 0x228) else "NOT an INA228")
         print("Supply: %.3f V" % m.supply)
-        print("Comparator:", "idle" if m.board.trip_pin.value() else "TRIPPED: above 0.3 A, or wired wrongly")
+        print("Comparator:", "idle" if m.board.trip_pin.value() else "TRIPPED: above 0.5 A, or wired wrongly")
         m.sample()                                         # notice a wake-up since the last command
         print("Range:", m.board.range)
 
