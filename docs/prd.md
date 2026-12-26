@@ -1,0 +1,156 @@
+# Ampere Hunter v2: product requirements
+
+**Status:** draft for owner review, December 2026. Items marked **[assumed]** are proposals not yet confirmed by the owner.
+
+## Summary
+
+Ampere Hunter is an open-source power profiler that makers can build at home. It shows how much current an embedded device uses, and **what the device was doing at that moment**. It is one off-the-shelf development board plus a shield, controlled from a PC over USB.
+
+## Problem
+
+Battery-powered devices sleep at a few microamperes, then draw hundreds of milliamperes for a few milliseconds to transmit. Multimeters cannot follow these changes. Estimating battery life requires knowing how much charge each phase uses.
+
+The Nordic Power Profiler Kit II (PPK2) measures this well, but makers cannot freely change or extend it:
+
+- **It is closed where it matters.** The firmware source is not published, according to [community reports](https://www.eevblog.com/forum/testgear/nordic-ppk2-updated-power-profiler/). The desktop app's source is public, but its [license](https://raw.githubusercontent.com/NordicSemiconductor/pc-nrfconnect-ppk/main/LICENSE) permits use only with Nordic chips.
+- **Scripting is unofficial.** Automation relies on community libraries such as [ppk2-api-python](https://github.com/IRNAS/ppk2-api-python).
+- **It comes from one manufacturer.** It is not designed to be built or repaired at home.
+
+## Users
+
+| User | Need |
+|---|---|
+| **Maker (primary)** | Find out why the battery drains, using a tool they can build and understand. Can solder through-hole parts and owns a basic multimeter, but no oscilloscope. **[assumed]** |
+| **Firmware developer** | Measure every firmware version with a script and catch power regressions. |
+| **Contributor** | Change the hardware, firmware or PC software without permission or paid tools. |
+
+## Core use case: current per phase
+
+A sensor sleeps, wakes, reads, transmits over Bluetooth or Wi-Fi, then sleeps again. The maker wants the cost of each phase.
+
+1. The target's firmware sets one GPIO high while transmitting and another while reading the sensor.
+2. Those pins connect to the profiler's logic inputs.
+3. A script powers the target, records for one minute, and splits the current by pin state.
+
+```text
+Phase       Count   Avg time   Avg current   Charge     Share
+sleep          6     9.6 s         8 µA        461 µC     0.4 %
+sensor         6      40 ms       25 mA      6 000 µC     5.6 %
+transmit       6     140 ms      120 mA    100 800 µC    94.0 %
+```
+
+*Illustrative numbers.* The result is immediate: here, optimizing sleep further would be pointless.
+
+When firmware cannot be changed, phases can be separated by current level instead.
+
+## Goals
+
+1. **Explain consumption by phase**, not only plot it.
+2. **Match the PPK2 where it matters** for ESP32 and Arduino development.
+3. **Be buildable at home** on perfboard, with no custom PCB required.
+4. **Be scriptable by design:** everything the device can do is available from a script.
+5. **Be open from end to end:** hardware, firmware, protocol and PC software.
+
+## Non-goals
+
+- **Laboratory accuracy.** Battery-life decisions do not need it.
+- **Wi-Fi or Bluetooth in the profiler.** A cable is simpler, and adds no radio noise.
+- **Mains, high voltage or charging current.** Outside the use case and unsafe for this design.
+- **A general-purpose logic analyzer.** The inputs mark phases; protocol decoding is not planned.
+- **Selling kits or assembled units.** Files only at first. **[assumed]**
+
+## Requirements
+
+### P0: first release
+
+| ID | Requirement | Accepted when |
+|---|---|---|
+| M1 | Measure from ESP32 deep sleep to PPK2 maximum: 5 µA to 1 A | average error ≤ 10 % up to 50 mA and ≤ 15 % up to 1 A **[assumed]**, equal to the PPK2 specification |
+| M2 | Show currents below 5 µA | average error ≤ 0.5 µA from 0 to 5 µA **[assumed]** |
+| M3 | Follow fast changes | 100 kSPS continuous for 10 minutes with no undetected sample loss |
+| M4 | Change range automatically without disturbing the target | an ESP32 at 3.3 V goes from deep sleep to Wi-Fi transmission 1,000 times without a reset |
+| L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 1.8, 3.3 and 5 V signals |
+| L2 | Align logic and current | events match within 10 µs (one sample) |
+| S1 | Power the target at a voltage set by script | 1.8 to 5 V, within 2 % **[assumed]** |
+| S2 | Supply Wi-Fi peaks from the PC's USB port alone | an ESP32 transmits over Wi-Fi at 3.3 V without a reset |
+| S3 | Supply up to 1 A | 1 A for 1 minute; an extra power input is acceptable **[assumed]** |
+| S4 | Measure a target that has its own supply | M1 to M4 also hold in this mode |
+| S5 | Start safely | output is off at power-up and turns off if the output is shorted |
+| U1 | Keep the target connected to the PC while measuring | flashing and serial logging work during a capture, and M1 and M2 still hold **[assumed]** |
+| P1 | Provide a Python library and command-line tool for Windows, macOS and Linux | every device function works without a graphical app |
+| P2 | Report current by phase | splits by logic state or current threshold; reports count, duration, average, peak, charge and energy |
+| P3 | Support automated tests | a script can fail when a phase exceeds its charge limit |
+| P4 | Export open formats | CSV, plus a documented compact format |
+| P5 | Show a simple live plot **[assumed]** | current and logic channels on one time axis |
+| B1 | One base board and one perfboard shield, through-hole parts only | built from the guide with no custom PCB |
+| B2 | Cost and effort **[assumed]** | ≤ €80 including the base board and VAT; built in one weekend |
+| B3 | Self-check and calibration without an oscilloscope | a guided script using a basic multimeter |
+| O1 | Everything open | code under MIT, hardware under CERN-OHL-P-2.0, documented USB protocol, free build tools, editable schematic |
+
+### P1: second release
+
+- **Custom PCB option:** the same circuit, firmware and guide as the perfboard shield, with files ready to order. It follows once the perfboard version is proven, so that mistakes are not copied into a PCB. **[assumed]**
+- **Battery-life estimate** from a recorded cycle and a battery capacity.
+- **Comparison of two captures**, phase by phase.
+- **Ready-made example** for continuous integration.
+
+### P2: later
+
+- Other base boards. The firmware must keep board-specific code separate from the start.
+- A full graphical application.
+- Triggers that start a capture on a logic or current event.
+
+## What success means
+
+The central test is: **a maker the authors have never met builds the profiler from the guide and finds out how much charge each phase of their own device uses.**
+
+All targets below are **[assumed]**.
+
+| Question | Target | When |
+|---|---|---|
+| Does it measure correctly? | meets M1 to M4, checked against a multimeter and compared with a PPK2; results published | before release |
+| Can others build it? | 3 people outside the project succeed using only the guide | before release |
+| Is it quick to use? | first phase report within 15 minutes of connecting a finished unit | before release |
+| Is it adopted? | 10 independent builds reported publicly | 12 months after release |
+| Is it a real community project? | 3 outside contributors with merged changes | 12 months after release |
+
+**It has failed if** it matches the PPK2 on paper, but only its authors can build it.
+
+## Alternatives
+
+| | Open hardware and firmware | Official scripting | No custom PCB |
+|---|---|---|---|
+| PPK2 | no | no | ready-made product |
+| [MetaShunt V2](https://www.tindie.com/products/energylabs/metashunt-v2-hdr-current-measurement-tool/) | not confirmed | Python scripts | ready-made product |
+| [open-power-profiler](https://github.com/Guiimartinho/open-power-profiler) | yes; not built yet | Python package | no, custom board needed |
+| **Ampere Hunter v2** | **yes** | **yes** | **yes** |
+
+## Constraints and risks
+
+- **U1 conflicts with the current draft.** The [technical plan](plan.md) measures in the target's negative wire, so a USB cable to the target makes readings wrong. If U1 is confirmed, the design needs positive-side measurement or built-in USB isolation.
+- **Cost is tight.** The current draft costs about €79, before any change for U1 or an extra power supply.
+- **S2 needs proof.** The draft supplies about 250 mA continuously from USB and relies on a capacitor for peaks.
+- **Development boards can hide sleep current.** Espressif [warns](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-guides/current-consumption-measurement-modules.html) that board circuits keep drawing power when the chip sleeps. The guide must explain this.
+- **Logic wires can carry current** into or out of the target. Their effect must be measured and documented.
+
+The 5 µA limit in M1 comes from chip-level deep-sleep figures: about 5 µA for the ESP32-C3, 7 µA for the [ESP32-C6](https://documentation.espressif.com/esp32-c6_datasheet_en.pdf) and S3, and 10 µA for the original ESP32.
+
+## Phases
+
+1. **Agree on this document.** Then revise the technical plan to match.
+2. **Prove the measurement** on the base board and a first perfboard shield (M1 to M4).
+3. **Add** source mode, logic inputs and phase reports.
+4. **Outside build test** with 3 makers, then the first release.
+5. **Custom PCB option.**
+
+No deadline is set.
+
+## Open questions
+
+| Question | Blocks |
+|---|---|
+| Must the target stay connected to the PC while measuring (U1)? | circuit design |
+| Is an extra power input acceptable for loads the PC's USB port cannot supply (S3)? | circuit design |
+| Are the builder profile, €80 limit and one weekend right (B2)? | choice of parts and board |
+| Are the success targets right? | release criteria |
+| How many hours per week are available? | schedule |

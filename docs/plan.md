@@ -1,5 +1,7 @@
 # Ampere Hunter v2: project plan
 
+> **On hold:** this plan predates the [product requirements](prd.md) and will be revised to match them. Do not buy parts from it yet.
+
 **Status:** proposal. No v2 hardware has been built. Performance figures are design targets or simulation results until a milestone below confirms them.
 
 ## Goal
