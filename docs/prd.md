@@ -1,6 +1,6 @@
 # Ampere Hunter v2: product requirements
 
-**Status:** version 1.0, approved by the project owner on 26 December 2026. Changes go through a pull request.
+**Status:** version 1.1, 26 December 2026. Simplicity now comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
 
 ## Summary
 
@@ -46,14 +46,14 @@ When firmware cannot be changed, phases can be separated by current level instea
 ## Goals
 
 1. **Explain consumption by phase**, not only plot it.
-2. **Match the PPK2's sensitivity and accuracy.**
+2. **Measure well enough to make decisions:** which phase drains the battery, and roughly how long it will last.
 3. **Be buildable at home** on perfboard, with no custom PCB required.
 4. **Be scriptable by design:** everything the device can do is available from a script.
 5. **Be open from end to end:** hardware, firmware, protocol and PC software.
 
 ## Non-goals
 
-- **Laboratory accuracy.** Battery-life decisions do not need it.
+- **Matching every PPK2 figure.** A simple build matters more than the last microampere.
 - **Wi-Fi or Bluetooth in the profiler.** A cable is simpler, and adds no radio noise.
 - **Mains, high voltage or charging current.** Outside the use case and unsafe for this design.
 - **A general-purpose logic analyzer.** The inputs mark phases; protocol decoding is not planned.
@@ -67,12 +67,12 @@ When firmware cannot be changed, phases can be separated by current level instea
 
 | ID | Requirement | Accepted when |
 |---|---|---|
-| M1 | Match the PPK2's range and accuracy: 200 nA to 1 A | average error ≤ 10 % up to 50 mA and ≤ 15 % up to 1 A, or one M2 resolution step if larger |
-| M2 | Match the PPK2's resolution | 0.2 µA up to 50 µA; 0.5 µA up to 500 µA; 5 µA up to 5 mA; 50 µA up to 50 mA; 1 mA up to 1 A |
-| M3 | Follow fast changes | 100 kSPS continuous for 10 minutes with no undetected sample loss |
-| M4 | Change range automatically without disturbing the target | an ESP32 at 3.3 V goes from deep sleep to Wi-Fi transmission 1,000 times without a reset |
-| L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 1.8, 3.3 and 5 V signals |
-| L2 | Align logic and current | events match within 10 µs (one sample) |
+| M1 | Measure average current per phase, up to 1 A | for phases of 1 s or more: error ≤ 10 % up to 50 mA and ≤ 15 % up to 1 A, plus at most 1.5 µA |
+| M2 | Measure short phases | for phases of 1 ms or more, at 1 mA or more: average error ≤ 15 % |
+| M3 | Follow fast changes | 10 kSPS of current for 10 minutes with no undetected sample loss |
+| M4 | Do not disturb the target | an ESP32 at 3.3 V goes from deep sleep to Wi-Fi transmission 1,000 times without a reset |
+| L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 3.3 and 5 V signals |
+| L2 | Align logic and current | events match within 0.1 ms (one current sample) |
 | S1 | Accept any clean DC source for the target, with no specific model required | 1.8 to 5 V, up to 1 A for 1 minute; M1 to M4 hold with every recommended source |
 | S2 | Offer a built-in 3.3 V supply from the PC's USB port | an ESP32 transmits over Wi-Fi without a reset, with no other supply connected |
 | S3 | Recommend sources that are cheap and easy to find | at least two tested options sold by RS Italia or Amazon Italia: a battery, and a phone-sized adjustable supply that runs from a USB-C charger |
@@ -84,7 +84,8 @@ When firmware cannot be changed, phases can be separated by current level instea
 | P3 | Support automated tests | a script can fail when a phase exceeds its charge limit |
 | P4 | Export open formats | CSV, plus a documented compact format |
 | P5 | Show a simple live plot | current and logic channels on one time axis |
-| B1 | One base board and one perfboard shield, through-hole parts only | built from the guide with no custom PCB |
+| B1 | One base board and one perfboard shield; through-hole parts and ready-made modules only | built from the guide with no custom PCB |
+| B4 | Few parts | at most 20 components on the shield, not counting connectors |
 | B2 | Cost and effort | ≤ €80 including the base board and VAT, without the optional external supply; built in one weekend |
 | B3 | Self-check and calibration without an oscilloscope | a guided script using a basic multimeter |
 | O1 | Everything open | code under MIT, hardware under CERN-OHL-P-2.0, documented USB protocol, free build tools, editable schematic |
@@ -99,6 +100,8 @@ When firmware cannot be changed, phases can be separated by current level instea
 ### P2: later
 
 - Other base boards. The firmware must keep board-specific code separate from the start.
+- Logic signals of 1.8 V, which need a level converter.
+- Finer sleep accuracy, using switched ranges.
 - A full graphical application.
 - Triggers that start a capture on a logic or current event.
 
@@ -149,7 +152,7 @@ The adjustable options also need a USB-C charger.
 - **Development boards can hide sleep current.** Espressif [warns](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-guides/current-consumption-measurement-modules.html) that board circuits keep drawing power when the chip sleeps. The guide must explain this.
 - **Logic wires can carry current** into or out of the target. Their effect must be measured and documented.
 
-M1 and M2 use the figures in the [PPK2 user guide](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/7735/PPK2_User_Guide.pdf). They leave margin for the main use case: ESP32 chips draw about 5 to 10 µA in deep sleep, so a 0.2 µA step is 2 to 4 % of the reading.
+The 1.5 µA limit in M1 suits the main use case. An ESP32 chip draws about 5 to 10 µA in deep sleep, so the result shows whether sleep is healthy and how much it matters. It does not resolve sub-microampere improvements.
 
 ## Phases
 

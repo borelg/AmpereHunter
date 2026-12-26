@@ -1,139 +1,122 @@
 # Ampere Hunter v2: technical plan
 
-**Status:** first draft of the new circuit. It implements the [product requirements](prd.md); codes such as M1 refer to that document. No v2 hardware has been built. Figures are design values or simulation results until a milestone confirms them.
+**Status:** first draft of the simple circuit. It implements the [product requirements](prd.md); codes such as M1 refer to that document. No v2 hardware has been built. Figures are calculated from datasheet values until a milestone confirms them.
 
 ## Design in brief
 
-- **Base board:** NUCLEO-G474RE, connected to the PC by USB.
-- **Shield:** through-hole parts on perfboard, plugged onto the Nucleo's 2.54 mm Morpho headers.
-- **Measurement in the positive wire.** Supply, target, meter and PC share one ground, so the target can stay connected to the PC (U1).
-- **Four automatic ranges**, one amplifier, 100 kSPS.
-- **Any clean 1.8 to 5 V source** for the target, or built-in 3.3 V from USB.
+**One sensor chip replaces the whole analog circuit.** The INA228 combines a precision amplifier and a 20-bit converter, and measures in the target's positive wire. One range covers everything from sleep to 1 A.
 
-## How to measure
-
-| Option | Strength | Limitation | Decision |
-|---|---|---|---|
-| **Positive wire, instrumentation amplifier** | works with a shared ground; leakage from chargers does not cross the shunt | needs a ±12 V converter and gate drivers | **selected** |
-| Negative wire, meter behind a USB isolator | fewest parts | phone-charger leakage crosses the shunt; limited isolated power; a supply connected to the PC breaks the measurement | rejected |
-| Current-sense amplifier chips | small, designed for this job | surface-mount only; many draw more input current than the target's sleep current | rejected |
+The shield has **nine components** plus connectors, soldered on perfboard. The base board is a Raspberry Pi Pico 2.
 
 ## Circuit
 
 ![Schematic](img/schematic.svg)
 
-Net labels with the same name are connected.
+| Part | Job |
+|---|---|
+| J1 | selects the external source or the built-in 3.3 V |
+| F1, D1 | protect against short circuits, reversed wires and excess voltage |
+| C1 | supplies short current peaks and filters noise |
+| R1 | converts current to voltage: 1 A gives 0.15 V |
+| U1 | measures that voltage and the supply voltage |
+| K1 | connects or fully disconnects the target |
+| RN1 | protects the eight logic inputs |
+| U2, C2 | provide 3.3 V from USB |
 
-### Power path
+- **Shared ground:** supply, target, profiler and PC share one ground, so the target can stay connected to the PC (U1).
+- **Zeroing:** with the relay open, no current flows. Firmware measures the sensor's offset in this state before each run.
+- **Supply voltage** is measured before R1, so it does not add to the target's current.
+- **No range switching:** nothing in the current path changes when the target wakes up.
 
-1. **J1** selects the external supply or the built-in 3.3 V.
-2. **F1 and D4** protect against short circuits, reversed wires and excess voltage.
-3. **L1 and C1** filter noise from small adjustable supplies.
-4. **The shunts** convert current to voltage. R1 is always connected; Q1 to Q3 add R2 to R4 in parallel.
-5. **Q4 and Q5** switch the target. They face opposite ways, so current is blocked in both directions when off, even if the target is also powered from USB.
+## Expected performance
 
-| Range | Active shunts | Up to | One PPK2 resolution step equals |
-|---|---|---|---|
-| 1 | 200 Ω | 500 µA | 40 µV (0.2 µA) |
-| 2 | about 20 Ω | 5 mA | 99 µV (5 µA) |
-| 3 | about 2 Ω | 50 mA | 99 µV (50 µA) |
-| 4 | about 0.11 Ω | 1 A | 115 µV (1 mA) |
+| | v2 target | PPK2 |
+|---|---|---|
+| Maximum current | 1 A | 1 A |
+| Current samples | 10 kSPS | 100 kSPS |
+| Logic samples | 100 kSPS, 8 inputs | 100 kSPS, 8 inputs |
+| Noise of one sample | about 53 µA RMS | not specified |
+| Voltage drop at 1 A | 0.15 V, plus fuse, relay and wiring | not compared |
 
-MOSFET resistance is part of the reading in ranges 2 to 4 and is removed by calibration. Its change with temperature affects range 4 most, by an estimated 2 % over 20 °C.
+Averaging a phase reduces the noise. Simulated error, not exceeded in 95 % of runs:
 
-### Measurement
+| Phase | True current | Error |
+|---|---|---|
+| Sleep, 0.1 s | 8 µA | 3.2 µA |
+| Sleep, 1 s | 8 µA | 1.3 µA |
+| Sleep, 10 s | 8 µA | 0.9 µA |
+| 10 ms at low current | 20 µA | 10 µA |
+| Sensor, 40 ms | 25 mA | 6 µA |
+| Radio, 140 ms | 120 mA | 3 µA |
 
-- **U1 (INA128PA)** amplifies the shunt voltage 23.7 times. Full scale is about 126 mV.
-- **The Nucleo's DAC** sets the zero level at 0.15 V, so small negative currents are visible. A negative reading warns that something else is powering the target.
-- **Zeroing:** with Q4 and Q5 off, no current flows but the amplifier still sees the supply voltage. Firmware measures the offset in this state before each run.
-- **Supply voltage** is read before the shunts, so R11 and R12 do not add to the target's current.
+The model assumes the temperature has changed by up to 10 °C since zeroing. It excludes calibration error, low-frequency noise and supply ripple. Reproduce with `python3 sim/ina228_error.py`.
 
-The 12-bit ADC step equals 34 µV at the shunt, or 0.17 µA in range 1. Averaging several conversions per sample gives finer steps.
+**Consequence for the software:** a raw plot shows sleep as a noisy band around zero. The live plot must average low currents, and reports must show the uncertainty of short phases.
 
-### Range changes
+Noise and offset figures come from the [INA228 datasheet](https://www.ti.com/lit/ds/symlink/ina228.pdf).
 
-When the shunt voltage passes 100 mV, an internal comparator turns on Q1, Q2 and Q3 through the timer's break input, without waiting for software. Firmware then selects the best range. A second comparator turns the target off on a short circuit. D1 limits the voltage drop until the MOSFETs switch.
+## Options considered
 
-The gate drivers use 12 V, so the MOSFETs switch fully at any target voltage. If the meter loses power, the target is turned off.
+| Option | Shield parts | Sleep error | Current samples | Decision |
+|---|---|---|---|---|
+| **INA228, one range** | **9** | about 1 µA | 10 kSPS | **selected** |
+| Four ranges with separate amplifier and drivers | 45 | about 0.2 µA | 100 kSPS | rejected: too complex |
+| STM32 internal amplifiers and a USB isolator | about 20 | not calculated | 100 kSPS | rejected: charger leakage would disturb low readings |
 
-### Logic inputs
-
-- **Signals of 2.7 V and above:** read as digital inputs.
-- **1.8 V signals:** read by the ADC and compared with half the supply voltage. Each conversion draws a small charge from the pin, up to about 1 µA per high channel at 100 kSPS. This must be measured and corrected, or sub-microampere readings taken with those wires disconnected.
-
-## Simulation
-
-A 3.3 V target steps from 5 µA to the current shown. Total comparator, timer and driver delay is assumed to be 0.2 µs.
-
-| Load step | Target decoupling | Lowest supply dip | Steady drop afterwards |
-|---|---|---|---|
-| 5 mA | 10 µF | 0.10 V | 0.001 V |
-| 50 mA | 10 µF | 0.10 V | 0.01 V |
-| 500 mA | 10 µF | 0.18 V | 0.12 V |
-| 500 mA | 1 µF | 0.49 V | 0.12 V |
-| 1 A | 10 µF | 0.36 V | 0.24 V |
-
-- Results at 1.8 V and 5 V are the same within 2 mV for the 500 mA step.
-- **Supply noise:** 20 mV peak to peak at 300 kHz appears as about 70 µA of noise in range 1 without the filter, and 0.3 µA with it.
-- At 1.8 V, the 0.24 V drop at 1 A is significant.
-
-Reproduce with `ngspice -b sim/high_side.cir`; change the values on the `.param` line for other cases. Models are generic. Wiring inductance, amplifier offset, and noise from the ±12 V converter are not included.
+[ina228-current-profiler](https://github.com/KooroshTorabi/ina228-current-profiler) adds three switched shunts to the same chip. That is a possible later upgrade if 1 µA is not enough.
 
 ## Bill of materials (draft)
 
-Prices include 22 % VAT and come from a web search in December 2026. **Do not order yet**; part choices may change in Milestones 1 and 2.
+Prices include VAT and come from a web search in December 2026. **Order only the Milestone 1 parts for now.**
 
-| Part | Qty | Purpose | Price |
-|---|---|---|---|
-| [NUCLEO-G474RE](https://it.rs-online.com/web/p/strumenti-di-sviluppo-per-microcontrollori/1939786) | 1 | base board | €18.98 |
-| INA128PA (RS 207-2388) | 1 | amplifier U1 | about €8.70 |
-| [TC4427CPA](https://nl.rs-online.com/web/p/mosfet-drivers/8722449/) | 2 | gate drivers U2, U3 | about €2.40 (RS Netherlands) |
-| [TMA 0512D](https://it.farnell.com/tracopower/tma-0512d/converter-dc-dc-12v-1w/dp/1007515) | 1 | ±12 V converter U4 | about €6 (old Farnell price) |
-| LF33CV | 1 | 3.3 V regulator U5 | about €1 (RS UK) |
-| [IRLZ44NPBF](https://it.rs-online.com/web/p/mosfet/5410086) | 5 | Q1 to Q5 | €6.55 |
-| [0.1 Ω 3 W 1 %](https://it.rs-online.com/web/p/resistenze-a-foro-passante/1469511) | 1 | R4 | €2.97 |
-| Resistors, 1 % metal film: 200 Ω, 22 Ω, 2.2 Ω, 1 kΩ, 2.2 kΩ, 6 × 100 kΩ, 8 × 10 kΩ | 19 | R1 to R3, R5 to R20 | about €8 (estimate) |
-| Capacitors: 470 µF, 3 × 10 µF, 4 × 100 nF, 220 pF | 9 | filter and decoupling | about €4 (estimate) |
-| 1N4007, 2 × BAT85, P6KE6.8A, 1.1 A PTC, 22 µH 2 A inductor | 6 | protection and filter | about €6 (estimate) |
-| Perfboard, 100 × 100 mm | 1 | shield | about €5.40 |
-| Header sockets, terminals, jumper, wire | | assembly | about €8 (estimate) |
-| **Total** | | | **about €78** |
+| Part | Price | Milestone 1 |
+|---|---|---|
+| [Raspberry Pi Pico 2](https://opencircu.it/list/raspberry-pico) | about €8 | yes |
+| INA228 module without an active on-board shunt (see below) | about €22 | yes |
+| 0.15 Ω 3 W 1 % resistor | about €3 (estimate) | yes |
+| [Relay module, high-level trigger](https://www.amazon.it/iHaospace-Channel-Optocoupler-Trigger-Development/dp/B07PLQNSW2) | €15 for five | |
+| 8 × 1 kΩ isolated network, DIP-16 | about €2 (estimate) | |
+| 1.1 A PTC, P6KE6.8A, 470 µF, 10 µF, LF33CV | about €6 (estimate) | |
+| Perfboard, 100 × 100 mm | about €5 | |
+| Headers, sockets, terminals, jumper, wire | about €8 (estimate) | |
+| **Total** | **about €69**, or €57 counting one relay | |
 
-This is within the €80 limit (B2) with almost no margin. It excludes delivery, and full-pack purchases will raise it. Not every part has a confirmed RS Italia listing yet. Search results also disagree on the Nucleo's stock.
+### Choosing the INA228 module
+
+Most modules carry a 0.015 Ω shunt, which is ten times too small for this use.
+
+- **[SparkFun SEN-31438](https://docs.sparkfun.com/SparkFun_Qwiic_Current_Sensor_INA2XX/hardware/hardware%20overview): best fit.** Its shunt is disconnected by opening a solder jumper, and it has holes for a through-hole resistor. An Italian seller is not confirmed.
+- **[Adafruit 5832](https://robot-italy.com/en/products/5832-adafruit-ina228-i2c-85v-20-bit-high-or-low-side-power-monitor): easiest to find in Italy**, about €22. Its small shunt must be removed with a soldering iron, and the jumper joining VBUS to VIN+ closed.
+- **Modules marked R100** (0.1 Ω) need no change, but give about 50 % more error in sleep.
 
 ## Software
 
-- **Firmware:** the ADC runs from hardware timers with DMA. Each sample carries its range, and samples taken during a range change are marked.
-- **Transport:** the board's built-in ST-LINK serial port. Current, range and logic data need about 4 Mbit/s; ST specifies up to 16 Mbit/s for this ST-LINK generation.
-- **PC software:** a documented protocol, Python library, command-line tool, phase reports and a simple live plot.
-- **Calibration:** zero offset plus one known current per range. The reference is a basic multimeter and known resistors (B3).
+- **Firmware:** reads the sensor continuously over I2C at 1 MHz and samples the logic inputs with the Pico's programmable I/O. One clock timestamps both.
+- **Transport:** the Pico's own USB port. Current and logic data together need about 1.5 Mbit/s, below the 12 Mbit/s bus speed.
+- **PC software:** documented protocol, Python library, command-line tool, phase reports and a simple live plot.
+- **Calibration:** zero offset plus one known current, checked with a basic multimeter (B3).
 
 ## Milestones
 
 | # | Work | Done when |
 |---|---|---|
-| 1 | **Nucleo only:** check pins, data rate and ADC noise | all pin functions work together; 100 kSPS for 10 minutes with no undetected loss (M3) |
-| 2 | **Measurement on perfboard:** power path, amplifier, range switching | M1, M2 and M4 pass; noise from U4 and offset drift measured |
-| 3 | **Complete shield:** target power, protection, USB-connected targets, logic inputs | S1 to S5, U1, L1 and L2 pass; recommended sources tested |
-| 4 | **PC software:** library, phase reports, export, plot | P1 to P5 pass |
-| 5 | **Build guide and outside test** | three outside people build it; first release |
-| 6 | **Custom PCB option** | same circuit and firmware, files ready to order |
+| 1 | **Sensor test:** Pico 2, INA228 module and R1 | 10 kSPS for 10 minutes with no undetected loss (M3); measured noise and drift support M1 and M2 |
+| 2 | **Complete shield:** protection, relay, built-in supply, logic inputs | M4, S1 to S5, U1, L1 and L2 pass; recommended sources tested |
+| 3 | **PC software:** library, phase reports, export, plot | P1 to P5 pass |
+| 4 | **Build guide and outside test** | three outside people build it; first release |
+| 5 | **Custom PCB option** | same circuit and firmware, files ready to order |
 
 ## Main risks
 
 | Risk | Response |
 |---|---|
-| Offset drift: at up to about 2 µV/°C, a 20 °C change equals one 0.2 µA step | zero before each run and after warm-up; measure in Milestone 2 |
-| The ±12 V converter adds noise | placed away from the shunts, with local capacitors; extra filtering if needed |
-| Pin functions are not all usable together | checked first, before any soldering |
-| USB power is too low for Wi-Fi peaks plus the meter (S2) | C1 covers short peaks; otherwise use an external source |
-| Switching on a target with large capacitors looks like a short circuit | firmware starts in range 3 and ignores the first milliseconds |
-| Leakage through MOSFETs, D1 or flux residue | estimated below 0.2 µA; board cleaning in the guide; measured in Milestone 2 |
-| 45 shield components are too many for a weekend | tested in Milestone 5; simplify if builders struggle |
-
-## Related work
-
-[open-power-profiler](https://github.com/Guiimartinho/open-power-profiler) targets PPK2-class performance on a custom board, and [CurrentRanger](https://lowpowerlab.com/currentranger) is an established auto-ranging meter.
+| Real noise or drift is worse than calculated | tested first, with three parts, before anything else is bought |
+| I2C cannot sustain 10 kSPS, or needs stronger pull-up resistors | tested in Milestone 1; two resistors added if needed |
+| Relay contacts behave poorly at microampere currents | tested in Milestone 2; they sit after R1, so they cannot change the reading's scale |
+| The relay module does not trigger reliably at 3.3 V, or draws too much from USB | tested in Milestone 2 |
+| USB power is too low for Wi-Fi peaks (S2) | C1 covers short peaks; otherwise use an external source |
+| Early Pico 2 boards have an [input leakage fault](https://www.raspberrypi.com/news/rp2350-a4-rp2354-and-a-new-hacking-challenge/) | recommend boards with the A4 chip; low-value RN1 limits the effect |
+| 5 V logic applied while the Pico is unpowered can damage it | warning in the guide; RN1 limits the current |
 
 ## License
 
