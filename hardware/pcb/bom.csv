@@ -1,0 +1,18 @@
+Reference,Quantity,Value,Footprint
+A1A,1,RP2040-Zero GP0-8,PinHeader_1x09_P2.54mm_Vertical
+A1B,1,RP2040-Zero 5V-GP14,PinHeader_1x09_P2.54mm_Vertical
+A1C,1,RP2040-Zero GP9-13,PinHeader_1x05_P2.54mm_Vertical
+C1,1,470uF,CP_Radial_D10.0mm_P5.00mm
+C2 C3,2,1uF,C_0603_1608Metric
+D1,1,SMBJ5.0A,D_SMB
+F1,1,1.1A PTC,Fuse_1812_4532Metric_Pad1.30x3.40mm_HandSolder
+J1,1,SUPPLY IN,JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical
+J2,1,TARGET OUT,JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical
+J3,1,LOGIC,PinHeader_1x09_P2.54mm_Horizontal
+K1,1,TLP3543A,DIP-6_W7.62mm
+R1,1,0.15R,R_2512_6332Metric_Pad1.40x3.35mm_HandSolder
+R2,1,220,R_0805_2012Metric_Pad1.20x1.40mm_HandSolder
+R3 R4 R7,3,10,R_0603_1608Metric
+R5 R6,2,2.2k,R_0805_2012Metric_Pad1.20x1.40mm_HandSolder
+RN1 RN2,2,4x1k,R_Array_Convex_4x0603
+U1,1,INA228,VSSOP-10_3x3mm_P0.5mm
