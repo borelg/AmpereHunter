@@ -6,11 +6,21 @@
 
 **One sensor chip replaces the whole analog circuit.** The INA228 combines a precision amplifier and a 20-bit converter, and measures in the target's positive wire. One range covers everything from sleep to 1 A.
 
-The shield has **11 components** plus connectors, soldered on perfboard. The base board is an [Arduino Nano ESP32](https://store.arduino.cc/products/nano-esp32-with-headers).
+**One USB-C cable, one connector to the target.** The base board is an RP2040-Zero. Its own USB-C port carries data to the PC and power for the profiler and the target.
 
-![Rendering of the assembled device](img/render-overview.jpg)
+There are two versions of the same circuit, and they run the same firmware:
 
-*Rendering, not a photo. No v2 hardware has been built.*
+| | Perfboard | Custom PCB |
+|---|---|---|
+| Size | 70 × 50 mm | 46 × 36 mm |
+| Components on the shield, without connectors | 8 | 12 |
+| Sensor | ready-made module | bare chip |
+| Soldering | through-hole, by hand | surface-mount, with 0.5 mm pin spacing on U1 |
+| Best for | building at home | a small finished device; ordering it assembled is easier |
+
+![Renderings of both versions](img/render-both.jpg)
+
+*Renderings, not photos. No v2 hardware has been built.*
 
 ## Circuit
 
@@ -18,24 +28,30 @@ The shield has **11 components** plus connectors, soldered on perfboard. The bas
 
 | Part | Job |
 |---|---|
-| JP1 | selects the external source or the built-in 3.3 V |
+| JP1 | selects 5 V from USB, 3.3 V from USB, or the external source |
 | F1, D1 | protect against short circuits, reversed wires and excess voltage |
 | C1 | supplies short current peaks and filters noise |
 | R1 | converts current to voltage: 1 A gives 0.15 V |
 | U1 | measures that voltage and the supply voltage |
-| K1 | connects or fully disconnects the target |
-| U3, C3 | accept eight logic signals of 3.3 or 5 V and pass them to the board at 3.3 V |
-| RN1 | keeps unconnected logic inputs at zero |
-| U2, C2 | provide 3.3 V from USB |
+| K1, R2 | connect the target or cut it off, with a solid-state switch |
+| RN1 | protects the logic inputs if a wire is connected wrongly |
 
-- **Shared ground:** supply, target, profiler and PC share one ground, so the target can stay connected to the PC (U1).
-- **Zeroing:** with the relay open, no current flows. Firmware measures the sensor's offset in this state before each run.
+The PCB splits RN1 into two parts and adds what the sensor module already contains: C2, R5 and R6.
+
+- **Logic inputs accept 3.3 V only.** A 5 V target needs a level converter.
+- **Zeroing:** with K1 off, only its leakage can flow (listed as 1 µA at most, typically far less). Firmware measures the sensor's offset in this state before each run.
 - **Supply voltage** is measured before R1, so it does not add to the target's current.
 - **No range switching:** nothing in the current path changes when the target wakes up.
 
-## Perfboard layout
+### Connecting the target
 
-All parts fit on a 100 × 80 mm board. The supply enters on the right; the target and the logic inputs are on the left.
+1. Connect J2 to the target's supply pins: its 5 V pin with JP1 on 5V, or its 3.3 V pin with JP1 on 3V3. **Check JP1 first: 5 V on a 3.3 V pin can destroy the target.**
+2. For low sleep readings, use the 3.3 V pin. The 5 V pin also measures the target board's own regulator.
+3. **If the target is also connected to the PC by USB, that cable must not supply 5 V.** Use a data-only adapter that blocks power. Otherwise the target takes its current from the cable and the reading is wrong. Some boards may need 5 V present for their USB to work; this is tested in Milestone 2.
+
+## Perfboard version
+
+All parts fit on a common 5 × 7 cm perfboard.
 
 ![Hole-by-hole layout, top and underside](../hardware/layout.svg)
 
@@ -43,11 +59,32 @@ All parts fit on a 100 × 80 mm board. The supply enters on the right; the targe
 
 - **Current path:** the target's current stays on thick wires on the shield. Two separate thin wires carry only the voltage across R1 to the sensor module.
 - **On the SparkFun module:** open the SHUNT jumper and close the VBUS jumper.
-- **Relay module:** powered from the Arduino's 3.3 V output.
 
-| Top | Underside |
+| Assembled | Underside |
 |---|---|
-| ![Top view](img/render-top.jpg) | ![Underside](img/render-underside.jpg) |
+| ![Perfboard version](img/render-perfboard.jpg) | ![Underside of the perfboard](img/render-perfboard-underside.jpg) |
+
+## PCB version
+
+**First draft: do not order it yet.** The circuit must first be proven on perfboard, so that mistakes are not copied into a PCB.
+
+The RP2040-Zero plugs into sockets on top, and small parts sit underneath it.
+
+| Front | Back |
+|---|---|
+| ![PCB version, front](img/render-pcb.jpg) | ![PCB version, connector side](img/render-pcb-back.jpg) |
+
+Files in [`hardware/pcb`](../hardware/pcb):
+
+- `ampere_hunter.kicad_pcb`: the board, for KiCad 7 or later
+- `ampere_hunter_gerbers.zip`: manufacturing files
+- `bom.csv`: parts list, written by `bom.py`
+- `check.py`: runs KiCad's design-rule check and confirms that the 1 A path uses wide tracks throughout
+- `generate.py`: placed the parts and drew the critical tracks; [freerouting](https://github.com/freerouting/freerouting) routed the rest
+
+The check reports no errors and no missing connections. It does not prove that the circuit works. There is no KiCad schematic yet, so the board's connections come from `generate.py`.
+
+**Before ordering,** print the board at 1:1 and place the RP2040-Zero on it. Its pin spacing (15.24 mm between rows) was derived from a product photo, not from an official drawing.
 
 ## Expected performance
 
@@ -55,9 +92,9 @@ All parts fit on a 100 × 80 mm board. The supply enters on the right; the targe
 |---|---|---|
 | Maximum current | 1 A | 1 A |
 | Current samples | 10 kSPS | 100 kSPS |
-| Logic samples | 100 kSPS, 8 inputs | 100 kSPS, 8 inputs |
+| Logic samples | 100 kSPS, 8 inputs at 3.3 V | 100 kSPS, 8 inputs |
 | Noise of one sample | about 53 µA RMS | not specified |
-| Voltage drop at 1 A | 0.15 V, plus fuse, relay and wiring | not compared |
+| Voltage drop at 1 A | 0.15 V, plus fuse, switch and wiring | not compared |
 
 Averaging a phase reduces the noise. Simulated error, not exceeded in 95 % of runs:
 
@@ -80,7 +117,7 @@ Noise and offset figures come from the [INA228 datasheet](https://www.ti.com/lit
 
 | Option | Shield parts | Sleep error | Current samples | Decision |
 |---|---|---|---|---|
-| **INA228, one range** | **11** | about 1 µA | 10 kSPS | **selected** |
+| **INA228, one range** | **8** | about 1 µA | 10 kSPS | **selected** |
 | Four ranges with separate amplifier and drivers | 45 | about 0.2 µA | 100 kSPS | rejected: too complex |
 | STM32 internal amplifiers and a USB isolator | about 20 | not calculated | 100 kSPS | rejected: charger leakage would disturb low readings |
 
@@ -90,31 +127,30 @@ Noise and offset figures come from the [INA228 datasheet](https://www.ti.com/lit
 
 | Board | Fit | Decision |
 |---|---|---|
-| **Arduino Nano ESP32** | in production; 5 V output pin; 8 logic pins side by side; plugs into perfboard | **selected** |
+| **RP2040-Zero** | USB-C, 18 × 23.5 mm, two for €9 on Amazon Italia; exact timing for logic inputs; 5 V and 3.3 V outputs | **selected** |
+| Arduino Nano ESP32 | about €22; larger; less suited to exact logic timing | rejected |
 | Arduino Nano RP2040 Connect | very good timing for logic inputs | rejected: [discontinued](https://docs.arduino.cc/tutorials/nano-rp2040-connect/rp2040-01-technical-reference/) |
-| Raspberry Pi Pico 2 | very good timing for logic inputs, about €13 cheaper | possible alternative, needs its own firmware and layout |
-| Arduino UNO R4 and Nano R4 | 5 V logic needs about 4 V for a reliable high level, so 3.3 V targets are not read safely | rejected |
+| Raspberry Pi Pico 2 | very good timing for logic inputs | rejected: no USB-C |
 
-The Nano's Wi-Fi and Bluetooth stay unused. Pin assignments in the schematic are checked in Milestone 1.
+Many boards sold as RP2040-Zero are copies of the Waveshare original. Compare the pin labels before soldering.
 
-## Bill of materials (draft)
+## Bill of materials (draft, perfboard version)
 
-Prices include VAT and come from a web search in December 2026. **Order only the Milestone 1 parts for now.**
+Prices come from web searches in December 2026. **Order only the Milestone 1 parts for now.**
 
 | Part | Price | Milestone 1 |
 |---|---|---|
-| [Arduino Nano ESP32 with headers](https://store.arduino.cc/products/nano-esp32-with-headers) (ABX00083) | about €22 | yes |
+| RP2040-Zero with soldered headers | €9 for two | yes |
 | INA228 module without an active on-board shunt (see below) | about €22 | yes |
 | 0.15 Ω 3 W 1 % resistor | about €3 (estimate) | yes |
-| [Relay module, high-level trigger](https://www.amazon.it/iHaospace-Channel-Optocoupler-Trigger-Development/dp/B07PLQNSW2) | €15 for five | |
-| 74LVC245 buffer, DIP-20 | about €3 (estimate) | |
-| 8 × 100 kΩ resistor network, SIP-9, and 100 nF capacitor | about €1 (estimate) | |
-| 1.1 A PTC, P6KE6.8A, 470 µF, 10 µF, LF33CV | about €6 (estimate) | |
-| Perfboard, 100 × 100 mm | about €5 | |
+| [TLP3543A](https://www.digikey.com/en/products/detail/toshiba-semiconductor-and-storage/TLP3543A-F/8539917) solid-state switch, DIP-6 | about €5 (estimate) | |
+| 8 × 1 kΩ isolated resistor network, DIP-16, and 220 Ω resistor | about €2 (estimate) | |
+| 1.1 A PTC, P6KE6.8A, 470 µF | about €3 (estimate) | |
+| Perfboard, 5 × 7 cm | about €2 (estimate) | |
 | Headers, sockets, terminals, jumper, wire | about €8 (estimate) | |
-| **Total** | **about €85**, or €73 counting one relay | |
+| **Total** | **about €54**, without shipping | |
 
-The €80 limit (B2) is met only if the relay is bought singly or in a smaller pack. A single relay module still has to be sourced.
+This is within the €80 limit (B2). An Italian seller for the switch is not confirmed. The PCB version has not been priced.
 
 ### Choosing the INA228 module
 
@@ -126,7 +162,7 @@ Most modules carry a 0.015 Ω shunt, which is ten times too small for this use.
 
 ## Software
 
-- **Firmware:** reads the sensor continuously over I2C and samples the logic inputs with the ESP32-S3's parallel capture hardware. One clock timestamps both. Wi-Fi and Bluetooth stay off.
+- **Firmware:** reads the sensor continuously over I2C and samples the logic inputs with the RP2040's programmable I/O. One clock timestamps both. Pull-down resistors are enabled only on unused inputs, because on a used input they would draw current from the target.
 - **Transport:** the board's own USB port. Current and logic data together need about 1.5 Mbit/s, below the 12 Mbit/s bus speed.
 - **PC software:** documented protocol, Python library, command-line tool, phase reports and a simple live plot.
 - **Calibration:** zero offset plus one known current, checked with a basic multimeter (B3).
@@ -135,25 +171,25 @@ Most modules carry a 0.015 Ω shunt, which is ten times too small for this use.
 
 | # | Work | Done when |
 |---|---|---|
-| 1 | **Sensor test:** Arduino board, INA228 module and R1 | 10 kSPS for 10 minutes with no undetected loss (M3); measured noise and drift support M1 and M2 |
-| 2 | **Complete shield:** protection, relay, built-in supply, logic inputs | M4, S1 to S5, U1, L1 and L2 pass; recommended sources tested |
+| 1 | **Sensor test:** RP2040-Zero, INA228 module and R1 | 10 kSPS for 10 minutes with no undetected loss (M3); measured noise and drift support M1 and M2 |
+| 2 | **Complete shield:** protection, switch, built-in supply, logic inputs | M4, S1 to S5, U1, L1 and L2 pass; recommended sources tested |
 | 3 | **PC software:** library, phase reports, export, plot | P1 to P5 pass |
 | 4 | **Build guide and outside test** | three outside people build it; first release |
-| 5 | **Custom PCB option** | same circuit and firmware, files ready to order |
+| 5 | **Custom PCB** | draft corrected after Milestone 2; one board built and tested; files ready to order |
 
 ## Main risks
 
 | Risk | Response |
 |---|---|
 | Real noise or drift is worse than calculated | tested first, with three parts, before anything else is bought |
-| I2C cannot sustain 10 kSPS. The chip is rated for [up to 800 kHz](https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf), but its standard driver only for 400 kHz, which leaves almost no margin | tested in Milestone 1; stronger pull-up resistors or a lower sampling rate if needed |
-| Relay contacts behave poorly at microampere currents | tested in Milestone 2; they sit after R1, so they cannot change the reading's scale |
-| The relay module does not trigger reliably at 3.3 V, or draws too much from USB | tested in Milestone 2 |
-| USB power is too low for Wi-Fi peaks (S2) | C1 covers short peaks; otherwise use an external source |
-| U3 is hard to find in a through-hole package | use a small adapter board, or a ready-made level-converter module |
+| I2C cannot sustain 10 kSPS. The RP2040 supports up to 1 MHz, but wiring may limit it | tested in Milestone 1; stronger pull-up resistors or a lower sampling rate if needed |
+| K1 leaks or conducts imperfectly at microampere currents | tested in Milestone 2; it sits after R1, so it cannot change the reading's scale |
+| USB power is too low for Wi-Fi peaks (S2). The 3.3 V output is shared with the RP2040-Zero, and its limit may vary between sellers | C1 covers short peaks; otherwise use the target's 5 V pin or an external source |
+| Charging C1 when the USB cable is plugged in briefly overloads the port | tested in Milestone 2; a smaller C1 if needed |
+| The target draws current through its own USB cable | power-blocking adapter; the software warns when readings look implausible |
 
 ## License
 
 Code is released under [MIT](../LICENSE). Hardware design files and documentation (`docs/`, `hardware/`, `sim/`) are released under [CERN-OHL-P-2.0](../LICENSE-HARDWARE).
 
-The renderings use component models from Arduino, SparkFun (board artwork) and the [KiCad library](https://gitlab.com/kicad/libraries/kicad-packages3D) (CC-BY-SA 4.0).
+The renderings use component models from SparkFun (board artwork) and the [KiCad library](https://gitlab.com/kicad/libraries/kicad-packages3D) (CC-BY-SA 4.0).

@@ -1,6 +1,6 @@
 # Ampere Hunter v2: product requirements
 
-**Status:** version 1.1, 26 December 2026. Simplicity now comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
+**Status:** version 1.2, 26 December 2026. Logic inputs now accept 3.3 V signals only, which removes two components. As in version 1.1, simplicity comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
 
 ## Summary
 
@@ -71,7 +71,7 @@ When firmware cannot be changed, phases can be separated by current level instea
 | M2 | Measure short phases | for phases of 1 ms or more, at 1 mA or more: average error ≤ 15 % |
 | M3 | Follow fast changes | 10 kSPS of current for 10 minutes with no undetected sample loss |
 | M4 | Do not disturb the target | an ESP32 at 3.3 V goes from deep sleep to Wi-Fi transmission 1,000 times without a reset |
-| L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 3.3 and 5 V signals |
+| L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 3.3 V signals |
 | L2 | Align logic and current | events match within 0.1 ms (one current sample) |
 | S1 | Accept any clean DC source for the target, with no specific model required | 1.8 to 5 V, up to 1 A for 1 minute; M1 to M4 hold with every recommended source |
 | S2 | Offer a built-in 3.3 V supply from the PC's USB port | an ESP32 transmits over Wi-Fi without a reset, with no other supply connected |
@@ -145,7 +145,7 @@ The adjustable options also need a USB-C charger.
 
 - **U1 decides the circuit.** A USB cable gives the target and the PC a shared ground, so the profiler must measure in the positive wire. See the [technical plan](plan.md).
 - **A normal USB cable also powers the target.** Current arriving that way is invisible to the profiler. The guide must provide a tested way to keep the data connection without USB power, and the software should warn when the target appears to be powered from elsewhere.
-- **Cost is tight.** The current circuit is estimated at €78 before delivery.
+- **Cost:** the current circuit is estimated at €54 before delivery. An Italian seller for some parts is not confirmed.
 - **S2 needs proof.** Wi-Fi peaks may exceed what the PC's USB port and the base board can supply. A capacitor may be needed.
 - **Small adjustable supplies are electrically noisy.** They use switching converters, and [published ripple figures](https://www.elektormagazine.com/review/fnirsi-dps-150-portable-power-supply) depend on the charger. The shield needs an input filter, and each recommended model must be tested with it.
 - **A supply's own "off" may not be enough.** Some models, such as the [DPS-150](https://github.com/nerdmaennchen/opendps150), only disconnect the negative wire, which a USB connection can bypass. This is why S4 requires a switch on the shield.
