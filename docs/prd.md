@@ -57,6 +57,7 @@ When firmware cannot be changed, phases can be separated by current level instea
 - **Wi-Fi or Bluetooth in the profiler.** A cable is simpler, and adds no radio noise.
 - **Mains, high voltage or charging current.** Outside the use case and unsafe for this design.
 - **A general-purpose logic analyzer.** The inputs mark phases; protocol decoding is not planned.
+- **Bench power supply support as a requirement.** Not every maker has one, and it is not portable.
 - **Selling kits or assembled units.** Files only at first. **[assumed]**
 
 ## Requirements
@@ -72,11 +73,11 @@ When firmware cannot be changed, phases can be separated by current level instea
 | L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 1.8, 3.3 and 5 V signals |
 | L2 | Align logic and current | events match within 10 µs (one sample) |
 | S1 | Power the target at a voltage set by script | 1.8 to 5 V, within 2 % **[assumed]** |
-| S2 | Supply Wi-Fi peaks from the PC's USB port alone | an ESP32 transmits over Wi-Fi at 3.3 V without a reset |
-| S3 | Supply up to 1 A | 1 A for 1 minute; an extra power input is acceptable **[assumed]** |
+| S2 | Work from the PC's USB port alone by default | an ESP32 transmits over Wi-Fi at 3.3 V without a reset, with no other supply connected |
+| S3 | Supply up to 1 A, using an ordinary USB-C phone charger as the only optional extra supply | 1 A for 1 minute; no bench supply or special adapter needed |
 | S4 | Measure a target that has its own supply | M1 to M4 also hold in this mode |
 | S5 | Start safely | output is off at power-up and turns off if the output is shorted |
-| U1 | Keep the target connected to the PC while measuring | flashing and serial logging work during a capture, and M1 and M2 still hold **[assumed]** |
+| U1 | Keep the target connected to the PC by USB while measuring | flashing and serial logging work during a capture, and M1 and M2 still hold |
 | P1 | Provide a Python library and command-line tool for Windows, macOS and Linux | every device function works without a graphical app |
 | P2 | Report current by phase | splits by logic state or current threshold; reports count, duration, average, peak, charge and energy |
 | P3 | Support automated tests | a script can fail when a phase exceeds its charge limit |
@@ -127,9 +128,11 @@ All targets below are **[assumed]**.
 
 ## Constraints and risks
 
-- **U1 conflicts with the current draft.** The [technical plan](plan.md) measures in the target's negative wire, so a USB cable to the target makes readings wrong. If U1 is confirmed, the design needs positive-side measurement or built-in USB isolation.
-- **Cost is tight.** The current draft costs about €79, before any change for U1 or an extra power supply.
+- **U1 rules out the current draft circuit.** The [technical plan](plan.md) measures in the target's negative wire, and a USB cable to the target bypasses that wire. The design needs positive-side measurement or USB isolation.
+- **A normal USB cable also powers the target.** Current arriving that way is invisible to the profiler. The guide must provide a tested way to keep the data connection without USB power, and the software should warn when the target appears to be powered from elsewhere.
+- **Cost is tight.** The current draft costs about €79, before the change needed for U1.
 - **S2 needs proof.** The draft supplies about 250 mA continuously from USB and relies on a capacitor for peaks.
+- **5 V output from a 5 V charger is difficult.** A simple linear regulator loses some voltage, so S1 and S3 together may need a voltage boost or a charger that offers a higher voltage. Not every charger does.
 - **Development boards can hide sleep current.** Espressif [warns](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-guides/current-consumption-measurement-modules.html) that board circuits keep drawing power when the chip sleeps. The guide must explain this.
 - **Logic wires can carry current** into or out of the target. Their effect must be measured and documented.
 
@@ -149,8 +152,6 @@ No deadline is set.
 
 | Question | Blocks |
 |---|---|
-| Must the target stay connected to the PC while measuring (U1)? | circuit design |
-| Is an extra power input acceptable for loads the PC's USB port cannot supply (S3)? | circuit design |
-| Are the builder profile, €80 limit and one weekend right (B2)? | choice of parts and board |
+| Are the builder profile, €80 limit and one weekend right (B2)? | circuit design, choice of parts and board |
 | Are the success targets right? | release criteria |
 | How many hours per week are available? | schedule |
