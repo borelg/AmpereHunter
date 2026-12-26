@@ -1,0 +1,63 @@
+* Ampere Hunter v2: positive-side, four-range shunt during a load step
+* Run: ngspice -b sim/high_side.cir
+* Generic device models: use for feasibility, not for final component selection.
+.param istep=500m cdec=10u ripple=0 frip=300k vsup=3.3
+.model DCLAMP D(Is=7n N=1.8 Rs=0.04 Cjo=15p Tt=4u)
+.model SLATCH SW(Vt=0.5 Vh=0.1 Ron=100 Roff=1e12)
+.model LFET   VDMOS(Vto=1.8 Kp=25 Rd=0.012 Rs=0.004 Cgs=1.6n Cgdmax=1.2n Cgdmin=0.1n Cjo=1n Is=1p)
+
+* External supply and input filter
+VS sup 0 DC {vsup} SIN({vsup} {ripple} {frip})
+L1 sup l1 22u
+RL1 l1 in 0.06
+C1 in c1e 470u IC={vsup}
+RC1 c1e 0 0.08
+
+* Shunts in parallel between in and out; each MOSFET adds one
+R1 in out 200
+R2 in d2 22
+R3 in d3 2.2
+R4 in d4 0.1
+M1 d2 g out LFET
+M2 d3 g out LFET
+M3 d4 g out LFET
+D1 in out DCLAMP
+
+* Output switch (two IRLZ44N, 22 mOhm each) and target with local decoupling
+RSW out tgt 0.05
+CD tgt esr {cdec} IC={vsup}
+RE esr 0 0.02
+IL tgt 0 PWL(0 5u 200u 5u 201u {istep} 1000u {istep})
+
+* INA128 at gain 23.7: 450 kHz, 4 V/us slew limit, 0.15 V zero level
+BA 0 amp I = 1n*4e6*tanh(6.2832*450k*(0.15+23.7*(V(in)-V(out))-V(amp))/4e6)
+CA amp 0 1n IC=0.15
+RA amp adc 1k
+CF adc 0 220p IC=0.15
+
+* MCU comparator trips at 100 mV of shunt voltage; 0.2 us total delay, latched
+BT t 0 V = 0.5*(1+tanh((V(adc)-2.52)/0.01))
+RT1 t a 100
+T1 a 0 b 0 Z0=100 TD=0.2u
+RT2 b 0 100
+BL ls 0 V = 0.5*(1+tanh((V(b)-0.25)/0.02))
+SL l ls ls 0 SLATCH
+CL l 0 10p IC=0
+RL l 0 1e12
+
+* Gate driver on the 12 V rail
+BG drv 0 V = 6*(1+tanh((V(l)-0.5)/0.05))
+RG drv g 10
+
+.options method=gear reltol=1e-3
+.control
+tran 0.05u 1000u 0 0.05u uic
+let drop = v(in)-v(out)
+let sag = v(sup)-v(tgt)
+meas tran drop_before find drop at=190u
+meas tran peak_sag max sag from=200u to=1000u
+meas tran settled_sag find sag at=990u
+meas tran settled_shunt find drop at=990u
+meas tran amp_pp pp v(adc) from=100u to=190u
+.endc
+.end

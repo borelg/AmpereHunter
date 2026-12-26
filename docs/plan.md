@@ -1,168 +1,139 @@
-# Ampere Hunter v2: project plan
+# Ampere Hunter v2: technical plan
 
-> **On hold:** this plan predates the [product requirements](prd.md) and will be revised to match them. Do not buy parts from it yet.
+**Status:** first draft of the new circuit. It implements the [product requirements](prd.md); codes such as M1 refer to that document. No v2 hardware has been built. Figures are design values or simulation results until a milestone confirms them.
 
-**Status:** proposal. No v2 hardware has been built. Performance figures are design targets or simulation results until a milestone below confirms them.
+## Design in brief
 
-## Goal
+- **Base board:** NUCLEO-G474RE, connected to the PC by USB.
+- **Shield:** through-hole parts on perfboard, plugged onto the Nucleo's 2.54 mm Morpho headers.
+- **Measurement in the positive wire.** Supply, target, meter and PC share one ground, so the target can stay connected to the PC (U1).
+- **Four automatic ranges**, one amplifier, 100 kSPS.
+- **Any clean 1.8 to 5 V source** for the target, or built-in 3.3 V from USB.
 
-An open-source current profiler that approaches the Nordic Power Profiler Kit II (PPK2) and that anyone can build on perfboard from one microcontroller board and a few through-hole components. **No custom PCB.**
-
-| | PPK2 | v2 target |
-|---|---|---|
-| Range | 200 nA to 1 A | 200 nA to 1 A |
-| Sample rate | 100 kSPS | 100 kSPS |
-| Ranging | automatic, 5 ranges | automatic, 3 ranges |
-| Low currents | 0.2 µA resolution up to 50 µA; 0.5 µA up to 500 µA | ≤ 0.07 µA RMS noise up to 75 µA |
-| Medium currents | 5 µA resolution up to 5 mA; 50 µA up to 50 mA | ≤ 7 µA RMS noise from 75 µA to 7.4 mA |
-| High currents | 1000 µA resolution up to 1 A | ≤ 700 µA RMS noise from 7.4 mA to 1 A |
-| Accuracy, average current | ±10 % up to 50 mA, ±15 % above | ≤ 5 % from 5 µA, after calibration |
-| Measurement side | positive wire | **negative wire** |
-| Digital inputs | 8, at 100 kSPS | 8, at 100 kSPS, aligned with the current samples |
-| Logic levels | 1.65 to 5.5 V | 1.8 to 5 V, threshold follows the target voltage |
-| Source mode, USB only | 0.8 to 5 V, current limited by the USB source | 1.8 to about 3.3 V, up to about 250 mA |
-| Source mode, external supply | second USB port, up to 1 A | 1.8 to 5 V, up to 1 A with a 7.5 V supply |
-| Automation | desktop app | documented protocol, Python library and CLI |
-
-PPK2 figures come from the [product page](https://www.nordicsemi.com/Products/Development-hardware/Power-Profiler-Kit-2) and [user guide v1.0.1](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/7735/PPK2_User_Guide.pdf). PPK2 resolution and v2 noise are different measures, so compare them only as orders of magnitude. The PPK2 is finer from 75 to 500 µA and from 7.4 to 50 mA.
-
-**Not goals:** a custom PCB, calibrated-lab accuracy, mains or high-voltage measurement, reverse (charging) current.
-
-## Why this board?
-
-The NUCLEO-G474RE contains the amplifiers, comparators, ADCs, DAC and USB link that would otherwise be separate modules. Only the shunts, the switches and a power regulator remain outside it.
+## How to measure
 
 | Option | Strength | Limitation | Decision |
 |---|---|---|---|
-| **NUCLEO-G474RE** | most analog functions included, enough pins for 8 logic inputs | amplifier offset up to 3 mV, removed by zeroing | **selected** |
-| B-G474E-DPOW1 | same chip plus an on-board power converter | the converter is a switching type, which adds ripple to microampere readings; no restock date at RS | rejected |
-| NUCLEO-G431KB | smaller and cheaper | too few pins for the logic inputs | rejected |
-| ESP32-S3 + ADS1256 + comparator + USB isolator | lower noise, isolated | more modules, 30 kSPS | alternative if noise is too high |
-| HX711 | cheapest, low noise | 80 SPS maximum | keep as v1 |
+| **Positive wire, instrumentation amplifier** | works with a shared ground; leakage from chargers does not cross the shunt | needs a ±12 V converter and gate drivers | **selected** |
+| Negative wire, meter behind a USB isolator | fewest parts | phone-charger leakage crosses the shunt; limited isolated power; a supply connected to the PC breaks the measurement | rejected |
+| Current-sense amplifier chips | small, designed for this job | surface-mount only; many draw more input current than the target's sleep current | rejected |
 
-## Architecture
+## Circuit
 
 ![Schematic](img/schematic.svg)
 
-The schematic is a proposal and has not been built. Net labels with the same name are connected.
+Net labels with the same name are connected.
 
-- **Low range (Q1 and Q2 off):** current flows through R1, R2 and R3, up to about 75 µA.
-- **Medium range (Q1 on):** Q1 bypasses R1. The meter reads R2 + R3 at PA7, up to about 7.4 mA.
-- **High range (Q2 on):** Q2 bypasses R1 and R2. The meter reads R3 at PB0, up to 1 A. MOSFET resistance never affects the reading.
-- **Wake-up protection:** when a shunt voltage passes 75 mV, an internal comparator turns both MOSFETs on through the timer's break input, without waiting for software. Firmware then selects the best range.
-- **Bias:** R4 to R6 and R9 to R11 lift each input by about 33 mV, because the internal amplifiers cannot output close to 0 V. Zero calibration removes this offset.
-- **Target voltage:** R12 and R13 measure the target supply, up to 5 V, so the meter can report energy as well as charge.
+### Power path
 
-### Source mode
+1. **J1** selects the external supply or the built-in 3.3 V.
+2. **F1 and D4** protect against short circuits, reversed wires and excess voltage.
+3. **L1 and C1** filter noise from small adjustable supplies.
+4. **The shunts** convert current to voltage. R1 is always connected; Q1 to Q3 add R2 to R4 in parallel.
+5. **Q4 and Q5** switch the target. They face opposite ways, so current is blocked in both directions when off, even if the target is also powered from USB.
 
-An LT3080 linear regulator powers the target. Its output follows the SET pin, which the microcontroller's DAC drives directly. The regulator's own 10 µA reference current through R14 adds 1.8 V, so the DAC covers 1.8 to 5.1 V. Firmware corrects the output using the measured target voltage.
+| Range | Active shunts | Up to | One PPK2 resolution step equals |
+|---|---|---|---|
+| 1 | 200 Ω | 500 µA | 40 µV (0.2 µA) |
+| 2 | about 20 Ω | 5 mA | 99 µV (5 µA) |
+| 3 | about 2 Ω | 50 mA | 99 µV (50 µA) |
+| 4 | about 0.11 Ω | 1 A | 115 µV (1 mA) |
 
-- **Safe start:** Q3 holds the output at 0 V until firmware releases it. The same switch lets a test script power-cycle the target.
-- **USB power (J1 to 5V):** up to about 3.3 V, because the regulator needs headroom. The board manual requires external power above 300 mA in total, so the target can draw about 250 mA. C1 covers short peaks.
-- **External power (J1 to 7.5 V DC):** the full voltage range, up to 1 A. The regulator needs a heatsink: it dissipates up to 5.7 W at 1.8 V and 1 A.
-- **Noise:** the regulator's 40 µV RMS output noise adds at most about 40 nA RMS in the low range. This is why a linear regulator is used instead of a switching one.
-- **Ampere meter mode:** open J2 and connect an external supply between V+ and GND.
+MOSFET resistance is part of the reading in ranges 2 to 4 and is removed by calibration. Its change with temperature affects range 4 most, by an estimated 2 % over 20 °C.
 
-### Logic analyzer
+### Measurement
 
-Eight inputs are sampled at 100 kSPS on the same clock as the current, so digital events and current peaks line up. Each needs only a 10 kΩ protection resistor.
+- **U1 (INA128PA)** amplifies the shunt voltage 23.7 times. Full scale is about 126 mV.
+- **The Nucleo's DAC** sets the zero level at 0.15 V, so small negative currents are visible. A negative reading warns that something else is powering the target.
+- **Zeroing:** with Q4 and Q5 off, no current flows but the amplifier still sees the supply voltage. Firmware measures the offset in this state before each run.
+- **Supply voltage** is read before the shunts, so R11 and R12 do not add to the target's current.
 
-- **Targets from 1.8 V to 3.3 V:** the ADCs read each input and compare it with half the target voltage. No level shifter is needed.
-- **Targets above 3.3 V:** the pins are read as 5 V tolerant digital inputs.
-- **Accuracy note:** any current into the logic inputs does not return through the shunts. Disconnect unused logic wires for sub-microampere measurements.
+The 12-bit ADC step equals 34 µV at the shunt, or 0.17 µA in range 1. Averaging several conversions per sample gives finer steps.
 
-### Power and grounding
+### Range changes
 
-The meter is powered by the PC's USB port and needs no isolator. USB noise mainly enters through the supply, which the board's regulator and the ADC's averaging reduce. Milestone 1 measures what remains.
+When the shunt voltage passes 100 mV, an internal comparator turns on Q1, Q2 and Q3 through the timer's break input, without waiting for software. Firmware then selects the best range. A second comparator turns the target off on a short circuit. D1 limits the voltage drop until the MOSFETs switch.
 
-The meter sits in the target's **negative** wire, so its ground is the target supply's negative terminal. This sets one rule:
+The gate drivers use 12 V, so the MOSFETs switch fully at any target voltage. If the meter loses power, the target is turned off.
 
-> **The target may connect to ground only through the meter.** A USB or serial cable from the target to the same PC bypasses the shunts and makes the reading wrong. To debug while measuring, put a USB isolator in one of the two cables.
+### Logic inputs
 
-An earthed bench supply connected to an earthed PC is acceptable, because the supply's negative terminal is already the meter ground. Supplies with an earthed positive terminal must not be used.
+- **Signals of 2.7 V and above:** read as digital inputs.
+- **1.8 V signals:** read by the ADC and compared with half the supply voltage. Each conversion draws a small charge from the pin, up to about 1 µA per high channel at 100 kSPS. This must be measured and corrected, or sub-microampere readings taken with those wires disconnected.
 
-In ampere meter mode, if the meter loses power, the target still runs through D1 with about 0.9 V less.
+## Simulation
 
-### Expected performance
+A 3.3 V target steps from 5 µA to the current shown. Total comparator, timer and driver delay is assumed to be 0.2 µs.
 
-The noise limits above assume the amplifier's noise density at 1 kHz (250 nV/√Hz, [STM32G474 datasheet](https://www.st.com/resource/en/datasheet/stm32g474cb.pdf)) across a 50 kHz bandwidth: about 70 µV RMS at the input. Real noise should be lower, because density falls with frequency. Offset drift with temperature is not yet quantified and is a Milestone 1 measurement.
+| Load step | Target decoupling | Lowest supply dip | Steady drop afterwards |
+|---|---|---|---|
+| 5 mA | 10 µF | 0.10 V | 0.001 V |
+| 50 mA | 10 µF | 0.10 V | 0.01 V |
+| 500 mA | 10 µF | 0.18 V | 0.12 V |
+| 500 mA | 1 µF | 0.49 V | 0.12 V |
+| 1 A | 10 µF | 0.36 V | 0.24 V |
 
-In the low range, a target's own decoupling capacitor smooths the current seen by the meter: 1 µF with 1 kΩ gives a 1 ms time constant. Total charge is still correct.
+- Results at 1.8 V and 5 V are the same within 2 mV for the 500 mA step.
+- **Supply noise:** 20 mV peak to peak at 300 kHz appears as about 70 µA of noise in range 1 without the filter, and 0.3 µA with it.
+- At 1.8 V, the 0.24 V drop at 1 A is significant.
 
-### Range-switch simulation
-
-A 3.3 V target steps from 1 µA to the current shown, with 1 µF of local decoupling. The comparator and timer delay is assumed to be 0.2 µs.
-
-| Load step | Largest voltage drop at the target | Time above 0.15 V |
-|---|---|---|
-| 1 mA | 0.08 V | none |
-| 50 mA | 0.10 V | none |
-| 500 mA | 0.24 V | 0.7 µs |
-| 1 A | 0.36 V | not separable from the steady drop |
-
-At a steady 1 A the drop is about 0.2 V, using a deliberately pessimistic MOSFET model at 3.3 V gate drive. With only 0.1 µF of decoupling, the 500 mA step causes a 0.66 V drop.
-
-Reproduce with `ngspice -b sim/range_switch.cir`; change `istep` for other loads. Models are generic and exclude wiring inductance.
+Reproduce with `ngspice -b sim/high_side.cir`; change the values on the `.param` line for other cases. Models are generic. Wiring inductance, amplifier offset, and noise from the ±12 V converter are not included.
 
 ## Bill of materials (draft)
 
-33 components, all through-hole except the ready-made board. Prices are from RS Italia pages seen through a web search in December 2026, converted to include 22 % VAT. Confirm price and stock before ordering.
+Prices include 22 % VAT and come from a web search in December 2026. **Do not order yet**; part choices may change in Milestones 1 and 2.
 
 | Part | Qty | Purpose | Price |
 |---|---|---|---|
-| [NUCLEO-G474RE](https://it.rs-online.com/web/p/strumenti-di-sviluppo-per-microcontrollori/1939786) (RS 193-9786) | 1 | control, amplifiers, comparators, ADC, DAC, USB | €18.98 |
-| [LT3080ET, TO-220](https://it.rs-online.com/web/p/regolatori-di-tensione-low-dropout/1646060/) (RS 164-6060) | 1 | target supply | €3.71 (listed per tube of 50; confirm single-unit price) |
-| [IRLZ44NPBF](https://it.rs-online.com/web/p/mosfet/5410086) (RS 541-0086) | 3 | range switches Q1 and Q2, output switch Q3 | €3.93 |
-| [0.1 Ω 3 W 1 % resistor](https://it.rs-online.com/web/p/resistenze-a-foro-passante/1469511) (RS 146-9511) | 1 | high-range shunt R3 | €2.97 |
-| [1N4007G diode](https://it.rs-online.com/web/p/diodi-schottky-e-rettificatori/7484975) (RS 748-4975) | 1 | clamp D1 | €8.10 (pack of 100) |
-| [1 kΩ 0.6 W 1 % resistor](https://it.rs-online.com/web/p/resistenze-a-foro-passante/1251159) (RS 125-1159) | 2 | R1, R16 | €2.02 (bag of 20) |
-| 0.6 W 1 % resistors: 10 Ω, 11 × 10 kΩ, 5 × 100 kΩ, 180 kΩ, 3 × 1 MΩ | 21 | R2, inputs, gates, divider, source | about €10 (estimate) |
-| Capacitors: 470 µF, 10 µF, 100 nF | 3 | source | about €4 (estimate) |
-| Perfboard, 160 × 100 mm | 1 | assembly | €15.36 |
-| Heatsink, terminals, pin headers, jumpers, wire | | assembly | about €10 (estimate) |
-| **Total, buying full packs** | | | **about €79** |
+| [NUCLEO-G474RE](https://it.rs-online.com/web/p/strumenti-di-sviluppo-per-microcontrollori/1939786) | 1 | base board | €18.98 |
+| INA128PA (RS 207-2388) | 1 | amplifier U1 | about €8.70 |
+| [TC4427CPA](https://nl.rs-online.com/web/p/mosfet-drivers/8722449/) | 2 | gate drivers U2, U3 | about €2.40 (RS Netherlands) |
+| [TMA 0512D](https://it.farnell.com/tracopower/tma-0512d/converter-dc-dc-12v-1w/dp/1007515) | 1 | ±12 V converter U4 | about €6 (old Farnell price) |
+| LF33CV | 1 | 3.3 V regulator U5 | about €1 (RS UK) |
+| [IRLZ44NPBF](https://it.rs-online.com/web/p/mosfet/5410086) | 5 | Q1 to Q5 | €6.55 |
+| [0.1 Ω 3 W 1 %](https://it.rs-online.com/web/p/resistenze-a-foro-passante/1469511) | 1 | R4 | €2.97 |
+| Resistors, 1 % metal film: 200 Ω, 22 Ω, 2.2 Ω, 1 kΩ, 2.2 kΩ, 6 × 100 kΩ, 8 × 10 kΩ | 19 | R1 to R3, R5 to R20 | about €8 (estimate) |
+| Capacitors: 470 µF, 3 × 10 µF, 4 × 100 nF, 220 pF | 9 | filter and decoupling | about €4 (estimate) |
+| 1N4007, 2 × BAT85, P6KE6.8A, 1.1 A PTC, 22 µH 2 A inductor | 6 | protection and filter | about €6 (estimate) |
+| Perfboard, 100 × 100 mm | 1 | shield | about €5.40 |
+| Header sockets, terminals, jumper, wire | | assembly | about €8 (estimate) |
+| **Total** | | | **about €78** |
 
-The parts actually used in one unit are worth about €58. A 7.5 V supply of at least 1.5 A is extra and only needed above 3.3 V or 250 mA. RS lists €12 delivery (plus VAT) below €60, although another RS page states a €100 threshold.
-
-**Stock warning:** RS pages gave conflicting availability for the NUCLEO-G474RE.
-
-The PPK2 was listed by European distributors from about €94 to €141 including VAT.
-
-Shunt tolerance is corrected by calibration, so stability with temperature matters more than initial accuracy.
+This is within the €80 limit (B2) with almost no margin. It excludes delivery, and full-pack purchases will raise it. Not every part has a confirmed RS Italia listing yet. Search results also disagree on the Nucleo's stock.
 
 ## Software
 
-- **Firmware:** ADC and amplifiers run from hardware timers with DMA, and every sample carries a range flag. Samples taken while the range changes are marked, never hidden.
-- **Transport:** USB only, through the board's built-in ST-LINK serial port. Current, range and logic data need about 4 Mbit/s; ST specifies up to 16 Mbit/s for this ST-LINK generation.
-- **Automation:** a versioned, documented protocol from day one, with a Python library and CLI for start, stop, trigger, markers, statistics and CSV export. This makes the device usable in CI.
-- **Calibration:** zero offset plus one known current per range, stored on the device. The reference is a multimeter, because the PPK2's ±10 to 15 % accuracy cannot verify a 5 % target. The PPK2 is the reference for waveforms and charge over time.
+- **Firmware:** the ADC runs from hardware timers with DMA. Each sample carries its range, and samples taken during a range change are marked.
+- **Transport:** the board's built-in ST-LINK serial port. Current, range and logic data need about 4 Mbit/s; ST specifies up to 16 Mbit/s for this ST-LINK generation.
+- **PC software:** a documented protocol, Python library, command-line tool, phase reports and a simple live plot.
+- **Calibration:** zero offset plus one known current per range. The reference is a basic multimeter and known resistors (B3).
 
 ## Milestones
 
-Each milestone is one or more pull requests. Work stops for review if an exit criterion fails.
-
-| # | Deliverable | Exit criterion |
+| # | Work | Done when |
 |---|---|---|
-| 1 | Analog bring-up: bare board, then resistors R1 to R6 and R9 to R11 | all pin functions confirmed; 100 kSPS for 10 min with no lost samples; input noise ≤ 70 µV RMS; offset drift measured |
-| 2 | Range switch and source on perfboard, wiring guide | 1 µA to 500 mA step without resetting an ESP32 target; drop above 0.3 V for ≤ 2 µs; output within 2 % of the set voltage |
-| 3 | Auto-ranging firmware and calibration | ≤ 5 % error from 5 µA to 1 A and ≤ 200 nA below 5 µA, averaged over 100 ms, against a multimeter of 0.5 % accuracy or better |
-| 4 | Logic analyzer, protocol, Python library, CLI, live plot | 8 channels at 100 kSPS, aligned with current within 10 µs, at 1.8, 3.3 and 5 V; scripted capture and charge report in a CI job |
-| 5 | Build guide, enclosure, comparison with a PPK2 | an independent builder reproduces the device from the guide |
+| 1 | **Nucleo only:** check pins, data rate and ADC noise | all pin functions work together; 100 kSPS for 10 minutes with no undetected loss (M3) |
+| 2 | **Measurement on perfboard:** power path, amplifier, range switching | M1, M2 and M4 pass; noise from U4 and offset drift measured |
+| 3 | **Complete shield:** target power, protection, USB-connected targets, logic inputs | S1 to S5, U1, L1 and L2 pass; recommended sources tested |
+| 4 | **PC software:** library, phase reports, export, plot | P1 to P5 pass |
+| 5 | **Build guide and outside test** | three outside people build it; first release |
+| 6 | **Custom PCB option** | same circuit and firmware, files ready to order |
 
 ## Main risks
 
 | Risk | Response |
 |---|---|
-| Amplifier noise or drift is too high | average and re-zero before a run; if still too high, use the ADS1256 alternative |
-| The target is grounded through another cable | clear warning in the guide; firmware flags readings below zero |
-| Pin functions are not all usable together | verified first in Milestone 1, before any soldering |
-| Regulator overshoot or slow recovery on load steps | not simulated yet; tested in Milestone 2 with C3 adjusted if needed |
-| Hand wiring adds noise and resistance | sense wires soldered directly at the resistor leads, single ground point at R3 |
-| Board availability | the board is also sold by other distributors |
+| Offset drift: at up to about 2 µV/°C, a 20 °C change equals one 0.2 µA step | zero before each run and after warm-up; measure in Milestone 2 |
+| The ±12 V converter adds noise | placed away from the shunts, with local capacitors; extra filtering if needed |
+| Pin functions are not all usable together | checked first, before any soldering |
+| USB power is too low for Wi-Fi peaks plus the meter (S2) | C1 covers short peaks; otherwise use an external source |
+| Switching on a target with large capacitors looks like a short circuit | firmware starts in range 3 and ignores the first milliseconds |
+| Leakage through MOSFETs, D1 or flux residue | estimated below 0.2 µA; board cleaning in the guide; measured in Milestone 2 |
+| 45 shield components are too many for a weekend | tested in Milestone 5; simplify if builders struggle |
 
 ## Related work
 
-[open-power-profiler](https://github.com/Guiimartinho/open-power-profiler) describes a PPK2-class design at 100 kSPS on a Raspberry Pi Pico 2, and [CurrentRanger](https://lowpowerlab.com/currentranger) is an established auto-ranging meter. ST's [STLINK-V3PWR](https://www.st.com/en/development-tools/stlink-v3pwr.html) is a finished commercial instrument (up to 500 mA, 1.6 to 3.6 V). Ampere Hunter focuses on a perfboard build with the fewest parts.
+[open-power-profiler](https://github.com/Guiimartinho/open-power-profiler) targets PPK2-class performance on a custom board, and [CurrentRanger](https://lowpowerlab.com/currentranger) is an established auto-ranging meter.
 
 ## License
 

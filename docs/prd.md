@@ -1,6 +1,6 @@
 # Ampere Hunter v2: product requirements
 
-**Status:** draft for owner review, December 2026. Items marked **[assumed]** are proposals not yet confirmed by the owner.
+**Status:** version 1.0, approved by the project owner on 26 December 2026. Changes go through a pull request.
 
 ## Summary
 
@@ -20,7 +20,7 @@ The Nordic Power Profiler Kit II (PPK2) measures this well, but makers cannot fr
 
 | User | Need |
 |---|---|
-| **Maker (primary)** | Find out why the battery drains, using a tool they can build and understand. Can solder through-hole parts and owns a basic multimeter, but no oscilloscope. **[assumed]** |
+| **Maker (primary)** | Find out why the battery drains, using a tool they can build and understand. Can solder through-hole parts and owns a basic multimeter, but no oscilloscope. |
 | **Firmware developer** | Measure every firmware version with a script and catch power regressions. |
 | **Contributor** | Change the hardware, firmware or PC software without permission or paid tools. |
 
@@ -59,7 +59,7 @@ When firmware cannot be changed, phases can be separated by current level instea
 - **A general-purpose logic analyzer.** The inputs mark phases; protocol decoding is not planned.
 - **An adjustable supply inside the profiler.** External sources do this well and keep the shield simple.
 - **Requiring a bench power supply.** Not every maker has one, and it is not portable.
-- **Selling kits or assembled units.** Files only at first. **[assumed]**
+- **Selling kits or assembled units.** Files only at first.
 
 ## Requirements
 
@@ -74,7 +74,7 @@ When firmware cannot be changed, phases can be separated by current level instea
 | L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 1.8, 3.3 and 5 V signals |
 | L2 | Align logic and current | events match within 10 µs (one sample) |
 | S1 | Accept any clean DC source for the target, with no specific model required | 1.8 to 5 V, up to 1 A for 1 minute; M1 to M4 hold with every recommended source |
-| S2 | Offer a built-in 3.3 V supply from the PC's USB port **[assumed]** | an ESP32 transmits over Wi-Fi without a reset, with no other supply connected |
+| S2 | Offer a built-in 3.3 V supply from the PC's USB port | an ESP32 transmits over Wi-Fi without a reset, with no other supply connected |
 | S3 | Recommend sources that are cheap and easy to find | at least two tested options sold by RS Italia or Amazon Italia: a battery, and a phone-sized adjustable supply that runs from a USB-C charger |
 | S4 | Switch target power from a script | power is fully cut even when the target and its supply are both connected to the PC |
 | S5 | Start and fail safely | target power is off at start-up, turns off on a short circuit, and survives a reversed supply |
@@ -83,15 +83,15 @@ When firmware cannot be changed, phases can be separated by current level instea
 | P2 | Report current by phase | splits by logic state or current threshold; reports count, duration, average, peak, charge and energy |
 | P3 | Support automated tests | a script can fail when a phase exceeds its charge limit |
 | P4 | Export open formats | CSV, plus a documented compact format |
-| P5 | Show a simple live plot **[assumed]** | current and logic channels on one time axis |
+| P5 | Show a simple live plot | current and logic channels on one time axis |
 | B1 | One base board and one perfboard shield, through-hole parts only | built from the guide with no custom PCB |
-| B2 | Cost and effort **[assumed]** | ≤ €80 including the base board and VAT, without the optional external supply; built in one weekend |
+| B2 | Cost and effort | ≤ €80 including the base board and VAT, without the optional external supply; built in one weekend |
 | B3 | Self-check and calibration without an oscilloscope | a guided script using a basic multimeter |
 | O1 | Everything open | code under MIT, hardware under CERN-OHL-P-2.0, documented USB protocol, free build tools, editable schematic |
 
 ### P1: second release
 
-- **Custom PCB option:** the same circuit, firmware and guide as the perfboard shield, with files ready to order. It follows once the perfboard version is proven, so that mistakes are not copied into a PCB. **[assumed]**
+- **Custom PCB option:** the same circuit, firmware and guide as the perfboard shield, with files ready to order. It follows once the perfboard version is proven, so that mistakes are not copied into a PCB.
 - **Battery-life estimate** from a recorded cycle and a battery capacity.
 - **Comparison of two captures**, phase by phase.
 - **Ready-made example** for continuous integration.
@@ -105,8 +105,6 @@ When firmware cannot be changed, phases can be separated by current level instea
 ## What success means
 
 The central test is: **a maker the authors have never met builds the profiler from the guide and finds out how much charge each phase of their own device uses.**
-
-All targets below are **[assumed]**.
 
 | Question | Target | When |
 |---|---|---|
@@ -142,9 +140,9 @@ The adjustable options also need a USB-C charger.
 
 ## Constraints and risks
 
-- **U1 rules out the current draft circuit.** The [technical plan](plan.md) measures in the target's negative wire, and a USB cable to the target bypasses that wire. The design needs positive-side measurement or USB isolation.
+- **U1 decides the circuit.** A USB cable gives the target and the PC a shared ground, so the profiler must measure in the positive wire. See the [technical plan](plan.md).
 - **A normal USB cable also powers the target.** Current arriving that way is invisible to the profiler. The guide must provide a tested way to keep the data connection without USB power, and the software should warn when the target appears to be powered from elsewhere.
-- **Cost is tight.** The current draft costs about €79, before the change needed for U1.
+- **Cost is tight.** The current circuit is estimated at €78 before delivery.
 - **S2 needs proof.** Wi-Fi peaks may exceed what the PC's USB port and the base board can supply. A capacitor may be needed.
 - **Small adjustable supplies are electrically noisy.** They use switching converters, and [published ripple figures](https://www.elektormagazine.com/review/fnirsi-dps-150-portable-power-supply) depend on the charger. The shield needs an input filter, and each recommended model must be tested with it.
 - **A supply's own "off" may not be enough.** Some models, such as the [DPS-150](https://github.com/nerdmaennchen/opendps150), only disconnect the negative wire, which a USB connection can bypass. This is why S4 requires a switch on the shield.
@@ -155,18 +153,12 @@ M1 and M2 use the figures in the [PPK2 user guide](https://mm.digikey.com/Volume
 
 ## Phases
 
-1. **Agree on this document.** Then revise the technical plan to match.
+1. **Design the circuit** to match this document ([technical plan](plan.md)).
 2. **Prove the measurement** on the base board and a first perfboard shield (M1 to M4).
 3. **Add** target power control, logic inputs and phase reports.
 4. **Outside build test** with 3 makers, then the first release.
 5. **Custom PCB option.**
 
-No deadline is set.
+## Open question
 
-## Open questions
-
-| Question | Blocks |
-|---|---|
-| Are the builder profile, €80 limit and one weekend right (B2)? | circuit design, choice of parts and board |
-| Are the success targets right? | release criteria |
-| How many hours per week are available? | schedule |
+Weekly time available is not set, so this document gives no schedule. It does not block the work.
