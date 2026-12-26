@@ -14,6 +14,7 @@ There are two versions of the same circuit, and they run the same firmware:
 |---|---|---|
 | Size | 70 × 50 mm | 46 × 36 mm |
 | Components on the shield, without connectors | 8 | 12 |
+| RP2040-Zero | plugged into sockets | soldered in |
 | Sensor | ready-made module | bare chip |
 | Soldering | through-hole, by hand | surface-mount, with 0.5 mm pin spacing on U1 |
 | Best for | building at home | a small finished device; ordering it assembled is easier |
@@ -28,7 +29,7 @@ There are two versions of the same circuit, and they run the same firmware:
 
 | Part | Job |
 |---|---|
-| JP1 | selects 5 V from USB, 3.3 V from USB, or the external source |
+| JP1 | a removable cap on one of three positions chooses what powers the target: 5V (from USB), 3V3 (from USB) or EXT (the supply on J1) |
 | F1, D1 | protect against short circuits, reversed wires and excess voltage |
 | C1 | supplies short current peaks and filters noise |
 | R1 | converts current to voltage: 1 A gives 0.15 V |
@@ -68,7 +69,9 @@ All parts fit on a common 5 × 7 cm perfboard.
 
 **First draft: do not order it yet.** The circuit must first be proven on perfboard, so that mistakes are not copied into a PCB.
 
-The RP2040-Zero plugs into sockets on top, and small parts sit underneath it.
+The RP2040-Zero is soldered directly to the PCB through its pins, without sockets. It cannot lie flat, because its main chip is on the underside. The plastic strip of the pins keeps it about 2.5 mm above the board, which leaves room for the small resistors.
+
+**Assembly order:** solder and check everything else first, then the RP2040-Zero. The parts underneath cannot be reached afterwards.
 
 | Front | Back |
 |---|---|
@@ -150,13 +153,13 @@ Prices come from web searches in December 2026. **Order only the Milestone 1 par
 | Headers, sockets, terminals, jumper, wire | about €8 (estimate) | |
 | **Total** | **about €54**, without shipping | |
 
-This is within the €80 limit (B2). An Italian seller for the switch is not confirmed. The PCB version has not been priced.
+This is within the €80 limit (B2). An Italian seller for the switch and the 0.15 Ω resistor is not confirmed. Two 0.3 Ω resistors in parallel also give 0.15 Ω. The PCB version has not been priced.
 
 ### Choosing the INA228 module
 
 Most modules carry a 0.015 Ω shunt, which is ten times too small for this use.
 
-- **[SparkFun SEN-31438](https://docs.sparkfun.com/SparkFun_Qwiic_Current_Sensor_INA2XX/hardware/hardware%20overview): best fit.** Its shunt is disconnected by opening a solder jumper, and it has holes for a through-hole resistor. An Italian seller is not confirmed.
+- **[SparkFun SEN-31438](https://docs.sparkfun.com/SparkFun_Qwiic_Current_Sensor_INA2XX/hardware/hardware%20overview): best fit.** Its shunt is disconnected by opening a solder jumper, and it has holes for a through-hole resistor. [Opencircuit](https://opencircuit.shop/product/sparkfun-current-sensor-ina228-qwiic) in the Netherlands lists it at about €24.
 - **[Adafruit 5832](https://robot-italy.com/en/products/5832-adafruit-ina228-i2c-85v-20-bit-high-or-low-side-power-monitor): easiest to find in Italy**, about €22. Its small shunt must be removed with a soldering iron, and the jumper joining VBUS to VIN+ closed.
 - **Modules marked R100** (0.1 Ω) need no change, but give about 50 % more error in sleep.
 

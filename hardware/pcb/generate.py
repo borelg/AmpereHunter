@@ -20,7 +20,7 @@ OUT = os.path.join(HERE, "ampere_hunter.kicad_pcb")
 TMP = os.environ.get("ROUTE_DIR", HERE)
 X0, Y0 = 100, 60                # board corner on the KiCad sheet, mm
 W, H = 46, 36                   # board size, mm
-XL, XR, YB = 10.2, 25.44, 33.2  # RP2040-Zero pin columns and first row
+XL, XR, YB = 10.2, 25.44, 33.2  # RP2040-Zero pin columns and first row; its pins are soldered in
 
 L = [f"L{i}" for i in range(8)]
 G = [f"GP{i}" for i in range(8)]
@@ -29,9 +29,9 @@ zero_right = dict(zip("123456789", ["VUSB", "GND", "3V3", None, None, "SCL", "SD
 
 # ref: (library, footprint, value, x, y, rotation, {pad: net})
 PARTS = {
-    "A1A": ("Connector_PinSocket_2.54mm", "PinSocket_1x09_P2.54mm_Vertical", "RP2040-Zero GP0-8", XL, YB, 180, zero_left),
-    "A1B": ("Connector_PinSocket_2.54mm", "PinSocket_1x09_P2.54mm_Vertical", "RP2040-Zero 5V-GP14", XR, YB, 180, zero_right),
-    "A1C": ("Connector_PinSocket_2.54mm", "PinSocket_1x05_P2.54mm_Vertical", "RP2040-Zero GP9-13", XL + 2.54, YB - 20.32, 90, {}),
+    "A1A": ("Connector_PinHeader_2.54mm", "PinHeader_1x09_P2.54mm_Vertical", "RP2040-Zero GP0-8", XL, YB, 180, zero_left),
+    "A1B": ("Connector_PinHeader_2.54mm", "PinHeader_1x09_P2.54mm_Vertical", "RP2040-Zero 5V-GP14", XR, YB, 180, zero_right),
+    "A1C": ("Connector_PinHeader_2.54mm", "PinHeader_1x05_P2.54mm_Vertical", "RP2040-Zero GP9-13", XL + 2.54, YB - 20.32, 90, {}),
     "J3": ("Connector_PinHeader_2.54mm", "PinHeader_1x09_P2.54mm_Horizontal", "LOGIC", 4.2, 28.4, 180,
            {**{str(1 + i): L[i] for i in range(8)}, "9": "GND"}),
     "RN1": ("Resistor_SMD", "R_Array_Convex_4x0603", "4x1k", 14.5, 28, 0,
@@ -122,7 +122,7 @@ def build():
         f.SetReference(ref); f.SetValue(val); f.SetPosition(pt(x, y)); f.SetOrientationDegrees(rot)
         f.SetFPID(pcbnew.LIB_ID(lib, fp))
         b.Add(f)
-        if ref == "A1C":  # the three sockets form one ring, so their outlines touch on purpose
+        if ref == "A1C":  # the three pin rows form one ring, so their outlines touch on purpose
             for g in [g for g in f.GraphicalItems() if g.GetLayer() == pcbnew.F_CrtYd]:
                 f.Delete(g)
         for p in f.Pads():

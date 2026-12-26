@@ -1,7 +1,7 @@
 Reference,Quantity,Value,Footprint
-A1A,1,RP2040-Zero GP0-8,PinSocket_1x09_P2.54mm_Vertical
-A1B,1,RP2040-Zero 5V-GP14,PinSocket_1x09_P2.54mm_Vertical
-A1C,1,RP2040-Zero GP9-13,PinSocket_1x05_P2.54mm_Vertical
+A1A,1,RP2040-Zero GP0-8,PinHeader_1x09_P2.54mm_Vertical
+A1B,1,RP2040-Zero 5V-GP14,PinHeader_1x09_P2.54mm_Vertical
+A1C,1,RP2040-Zero GP9-13,PinHeader_1x05_P2.54mm_Vertical
 C1,1,470uF,CP_Radial_D10.0mm_P5.00mm
 C2,1,100nF,C_0805_2012Metric_Pad1.18x1.45mm_HandSolder
 D1,1,SMBJ5.0A,D_SMB
