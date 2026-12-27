@@ -39,7 +39,8 @@ test('high is refused when the target has less than 3 V', () => {
 test('wrong output commands change nothing', () => {
   const device = new Device({ load: 1e-3 });
   for (const text of ['output', 'output 4 low', 'output -1 low', 'output 0', 'output 0 on', 'output 0 low 0', 'output 0 low x',
-    'output 0 low 60001', 'output low', 'output x low', 'output off low']) {
+    'output 0 low 60001', 'output low', 'output x low', 'output off low',
+    `output 0 low${' '.repeat(51)}5`]) {                                        // cut after 63 characters, this was valid
     assert.equal(device.ask(text).ok, false, text);
     assert.deepEqual(states(device), OFF, text);
   }

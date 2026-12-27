@@ -4,7 +4,7 @@
 
 #include <zephyr/sys/ring_buffer.h>
 
-#include "ranges.h"
+#include "frames.h"
 
 struct totals {			/* valid readings in the requested range */
 	int64_t sum;
@@ -15,9 +15,6 @@ void capture_init(void);
 int capture_init_sensor(void);	/* negative if there is no INA228 */
 int32_t capture_supply(void);	/* uV, or negative. Only while stopped */
 void capture_inputs(uint8_t used);	/* bit mask of connected logic inputs */
-
-#define OUTPUTS 4
-enum output_state {OFF, LOW_LEVEL, HIGH_LEVEL};
 
 void capture_output(int output, enum output_state state);	/* also during a stream, which records it */
 enum output_state capture_output_state(int output);

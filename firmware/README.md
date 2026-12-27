@@ -10,7 +10,7 @@ Hold BOOT while connecting the RP2040-Zero, then copy `zephyr.uf2` to the drive 
 
 ## Commands
 
-Send one line of text. The answer is one line of JSON, with `"ok":false` and an `error` if something is wrong.
+Send one line of text, up to 63 characters. The answer is one line of JSON, with `"ok":false` and an `error` if something is wrong.
 
 | Command | Effect |
 |---|---|
@@ -96,11 +96,27 @@ Emulated RP2040 with the simulated circuit around it:
 
 These use one typical device, except the 1 ms phases, which use C1 from 5 to 10 µF. The range logic also passes with [random devices](../docs/simulation-plan.md#results-of-stage-5).
 
+## Proofs
+
+A test tries examples. A proof covers **every possible input**. The parts of the firmware without hardware access are proved with [CBMC](https://www.cprover.org/cbmc/), from the same C code that runs on the device. GitHub repeats the proofs on every change.
+
+| Part | Proved, among other claims |
+|---|---|
+| Range switching | When the comparator trips, the high range follows and the sample is marked. An overload is never reported as valid. The range goes down one step at a time, only after eight low readings in a row. |
+| Calibration | Only plausible values are accepted: within 25 % of the expected resistances, 20 µV and 2 µA. |
+| Commands | Any text gives a valid command or an error. A command that is too long is refused, not cut. |
+| Data format | The PC recovers reading, range, status and time of every sample. |
+| All of them | No overflow, division by zero, access outside a buffer or endless loop. |
+
+[`proofs/`](proofs) contains all claims. The test also makes 14 deliberate mistakes in the code and checks that the proofs notice each one.
+
+**Not proved:** `capture.c`, `main.c`, Zephyr, timing, interrupts, the RP2040 and the circuit. The emulator tests cover them with examples. Sensor readings are assumed to be 20-bit numbers. Command words are proved up to 19 characters, and numbers digit by digit for any length.
+
 ## Design
 
-- **`ranges.c`** decides about ranges and has no hardware access. The tests also compile it for the PC.
+- **`ranges.c`** decides about ranges, **`calibration.c`** calculates, **`commands.c`** understands commands, and **`frames.h`** packs the data. They have no hardware access, so they can be proved and also run on a PC.
 - **`capture.c`** reads the sensor and drives the MOSFETs and outputs. Programmable I/O turns on Q1 when the comparator trips, without the processor. Logic inputs are stored by programmable I/O and DMA.
-- **`main.c`** handles commands, calibration and USB.
+- **`main.c`** carries out commands and handles USB and the stored calibration.
 - **The sensor is read by our own interrupt routine.** Zephyr's I2C driver would use 100 % of the processor.
 - **The bus speed is corrected in the board overlay.** Zephyr 4.4 would run it at 1.8 MHz instead of 1 MHz.
 
@@ -119,4 +135,4 @@ pip install -r zephyr/scripts/requirements-base.txt
 ZEPHYR_BASE=$PWD/zephyr west build -b rp2040_zero -d <repository>/firmware/build <repository>/firmware
 ```
 
-Test with `npm run firmware` in [`sim/emulator`](../sim/emulator), and `python3 sim/test_firmware_ranges.py`.
+Test with `npm run firmware` in [`sim/emulator`](../sim/emulator), `python3 sim/test_firmware_ranges.py`, and `python3 firmware/proofs/test_proofs.py`.
