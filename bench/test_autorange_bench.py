@@ -42,7 +42,7 @@ class RangeLogic(unittest.TestCase):
         board = SimulatedBoard(lambda t: 0.3 if t > 0.05 else 8e-6)
         meter = settle(board, 1000)
         self.assertEqual((board.range, meter.trips), ("H", 1))
-        # One 4.2 us step at 0.3 A is already 126 mV here; sim/autorange_wakeup.py is finer.
+        # One 4.2 us step at 0.3 A is already 126 mV here; sim/test_circuit.py is finer.
         self.assertLess(board.volts - board.lowest, 0.2)
 
     def test_missing_comparator_still_reaches_high_range(self):

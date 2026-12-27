@@ -10,7 +10,7 @@ Bring sleep-current detail close to the Nordic PPK2, while keeping one sensor ch
 |---|---|---|---|
 | Noise of one sample, sleep | 53 µA | **0.08 µA** | resolution 0.2 µA |
 | Noise of one sample, up to about 30 mA | 53 µA | **7 µA** | resolution 0.5 to 50 µA |
-| Noise of one sample, up to the maximum | 53 µA | **131 µA** | resolution 1 mA |
+| Noise of one sample, up to the maximum | 53 µA | **140 µA** | resolution 1 mA |
 | Maximum current | 1 A | **2 A, peaks to about 2.5 A** | 1 A |
 | Current samples | 10 kSPS | 10 kSPS | 100 kSPS |
 | Voltage drop at 1 A | 0.15 V | 0.06 V | not compared |
@@ -93,16 +93,16 @@ That is 20 parts beside the RP2040-Zero, the most the requirements allow. The [P
 
 ## Simulated behaviour
 
-**Target voltage at wake-up** from 8 µA at 3.3 V, with 10 µF on the target side (`python3 sim/autorange_wakeup.py`, uses ngspice):
+**Target voltage at wake-up** from 8 µA at 3.3 V, with 10 µF on the target side (`python3 sim/test_circuit.py`, from the KiCad schematic with the manufacturers' models):
 
 | Step to | Dip with U2 | Dip without U2 | Steady drop afterwards |
 |---|---|---|---|
-| 50 mA | 38 mV | 578 mV | 6 mV |
-| 300 mA | 65 mV | 653 mV | 35 mV |
-| 1 A | 136 mV | 757 mV | 116 mV |
-| 2 A | 232 mV | 879 mV | 232 mV |
+| 50 mA | 38 mV | 453 mV | 7 mV |
+| 300 mA | 47 mV | 537 mV | 42 mV |
+| 1 A | 139 mV | 662 mV | 139 mV |
+| 2 A | 278 mV | 813 mV | 277 mV |
 
-The figures include 0.05 Ω for the supply. A weak battery adds its own drop.
+The figures include 0.05 Ω for the supply and 0.03 Ω for the fuse. With random parts, at 0 to 50 °C and 1.8 to 5 V, 95 % of simulated devices stay below 155 mV at 1 A and 313 mV at 2 A. A weak battery adds its own drop.
 
 **Error**, not exceeded in 95 % of runs, with up to 10 °C of drift (`python3 sim/autorange_error.py`):
 
@@ -112,16 +112,17 @@ The figures include 0.05 Ω for the supply. A weak battery adds its own drop.
 | 1 mA and 5 mA | M | 1.5 µA | 0.4 µA |
 | 120 mA to 2 A | H | 28 µA | 7 µA |
 
-In a 2 s cycle of sleep, sensor and radio bursts, sleep error was 0.05 µA and total charge error 0.01 %. **Calibration error comes on top and will dominate.** Leakage, low-frequency noise and supply ripple are not modelled.
+In a 2 s cycle of sleep, sensor and radio bursts, sleep error was 0.05 µA and total charge error 0.01 %. **Calibration error comes on top and will dominate.** Leakage is not modelled. [Supply ripple](simulation-plan.md#results-of-stages-3-and-4) is simulated separately.
 
 The error simulation runs the same range logic as the bench program.
 
 ## Known limits
 
 - **MOSFET resistance is part of the measurement:** about 17 % of the high range and 3 % of the medium one. A 10 °C change shifts the high range by roughly 0.7 %. Q1 also changes with the supply voltage, so **calibrate at the voltage you will use**; between 4.5 and 1.8 V the high range could shift by about 9 %.
+- **Short phases need the sleep range switched off.** In range L, the capacitors feed the target until the wake-up is noticed, so a 1 ms phase of 1 mA can read up to 85 % low with 20 µF in the target. With `auto('M')` the error stays below 8 %, and sleep averages are still accurate to about 0.12 µA with a clean supply. Use range L to see fine detail in sleep.
 - **Sleep detail is smoothed.** R3 with C1 and the target's own capacitors gives a time constant of 1 ms for every 10 µF. No charge is lost.
 - **About 0.2 ms around each range change is estimated,** not measured. Targets that jump between ranges thousands of times per second will show larger errors.
-- **After a wake-up, currents of about 15 to 30 mA stay in the high range,** with 131 µA of noise instead of 7 µA.
+- **After a wake-up, currents of about 15 to 30 mA stay in the high range,** with 140 µA of noise instead of 7 µA.
 - **No software power switch** for the target. Zeroing needs the target unplugged.
 
 ## Bench test

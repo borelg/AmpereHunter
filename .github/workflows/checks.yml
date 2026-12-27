@@ -2,8 +2,10 @@
 name: Checks
 on:
   pull_request:
+    paths-ignore: ['**.md']
   push:
     branches: [master]
+    paths-ignore: ['**.md']
   workflow_dispatch:
 
 permissions:
@@ -15,20 +17,35 @@ concurrency:
 
 jobs:
   hardware:
-    name: Schematic, PCB and perfboard
+    name: Schematic, PCB, circuit and noise
     runs-on: ubuntu-24.04          # its KiCad version, 7.0, matches the board files
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Install KiCad
+      - name: Install KiCad and ngspice
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends kicad kicad-footprints kicad-symbols
+          sudo apt-get install -yq --no-install-recommends kicad kicad-footprints kicad-symbols ngspice
       - name: Perfboard against schematic
         run: /usr/bin/python3 hardware/test_perfboard.py -v
       - name: PCB against schematic, design rules and low-noise rules
         if: always()
         run: /usr/bin/python3 hardware/pcb/test_check.py -v
+      - uses: actions/cache@v5
+        if: always()
+        with:
+          path: sim/downloads
+          key: downloads-${{ hashFiles('sim/downloads.py') }}
+      - name: Download models, MicroPython and boot ROM
+        id: downloads
+        if: always()
+        run: python3 sim/downloads.py
+      - name: Circuit simulated from the schematic
+        if: always() && steps.downloads.outcome == 'success'
+        run: python3 sim/test_circuit.py -v
+      - name: Noise, supply ripple and accuracy
+        if: always() && steps.downloads.outcome == 'success'
+        run: python3 sim/test_noise.py -v
 
   figures:
     name: Range logic and published figures
@@ -36,10 +53,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - name: Install ngspice
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends ngspice
       - name: Range logic of the bench program
         run: python3 bench/test_autorange_bench.py -v
       - name: Published figures

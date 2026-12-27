@@ -16,6 +16,7 @@ import time
 
 LSB = 312.5e-9                     # V per step of the shunt reading
 FULL_SCALE = 0.16384               # V
+C1 = 8.5e-6                        # F, target-side capacitor: 10 uF, less the usual loss under voltage
 CONVERSION_US = (50, 84, 150, 280, 540, 1052, 2074, 4120)
 THRESHOLD = 1 / 101                # comparator threshold, as a share of the supply
 NOMINAL = {"L": 101.08, "M": 1.08, "H": 0.06}      # ohm, including the MOSFET
@@ -31,6 +32,7 @@ class Meter:
 
     def __init__(self, board, supply=None):
         self.board = board
+        self.lowest = "L"          # automatic ranges stop here
         self.ohms = dict(NOMINAL)
         self.offset = 0.0          # V, the sensor's own offset
         self.leak = 0.0            # A, leakage with the target unplugged
@@ -41,6 +43,8 @@ class Meter:
         self.before_trip = 0.0     # A, highest reading before the last trip
         self.peak = 0.0
         self.supply = supply or board.supply()
+        # Until a wake-up is noticed, C1 feeds the target. It refills during the dropped samples.
+        self.wake_charge = C1 * THRESHOLD * self.supply     # C
 
     def amps(self, raw, name):
         return (raw * LSB - self.offset) / self.ohms[name] - self.leak
@@ -56,7 +60,7 @@ class Meter:
         self.change(name or "H")
 
     def sample(self):
-        """Return (range, raw, microseconds, valid) for the next conversion."""
+        """Return (range, raw, microseconds, valid) for the next conversion. `valid` is None at a wake-up."""
         name = self.board.range
         raw, micros = self.board.conversion()
         if self.board.take_trip():
@@ -65,7 +69,7 @@ class Meter:
             # Even when locked, the hardware has already moved to H to protect the target.
             self.locked = "H" if self.locked else None
             self.quiet, self.skip, self.peak = 0, SKIP - 1, 0.0
-            return "H", raw, micros, False
+            return "H", raw, micros, None
         if self.skip:
             self.skip -= 1
             return name, raw, micros, False
@@ -76,7 +80,7 @@ class Meter:
         if name != "H" and raw * LSB > 0.9 * FULL_SCALE:    # comparator missing or broken
             self.change("H")
             return name, raw, micros, False
-        lower = LOWER.get(name)
+        lower = LOWER.get(name) if name != self.lowest else None
         if lower and now * self.ohms[lower] < DOWN_SHARE * THRESHOLD * self.supply:
             self.quiet += 1
             if self.quiet >= DOWN_COUNT:
@@ -91,11 +95,14 @@ class Totals:
 
     def __init__(self):
         self.buckets = {}          # (mark, range) -> [raw x us, us, n, raw, raw^2]
+        self.wakes = {}            # mark -> wake-ups
         self.pending = 0
 
     def add(self, mark, name, raw, micros, valid):
         if not valid:              # filled in with the next valid reading
             self.pending += micros
+            if valid is None:
+                self.wakes[mark] = self.wakes.get(mark, 0) + 1
             return
         bucket = self.buckets.setdefault((mark, name), [0, 0, 0, 0, 0])
         bucket[0] += raw * (micros + self.pending)
@@ -112,6 +119,9 @@ class Totals:
             if mark is None or which == mark:
                 charge += meter.amps(raw_us / micros, name) * micros
                 total += micros
+        for which, count in self.wakes.items():
+            if mark is None or which == mark:
+                charge += count * meter.wake_charge * 1e6
         return charge / total if total else None
 
     def spread(self, meter, name):
@@ -257,7 +267,9 @@ if rp2:
     def lock(name):
         _meter().lock(name)
 
-    def auto():
+    def auto(lowest="L"):
+        """Automatic ranges. 'M' leaves out the sleep range: better averages of short phases, less sleep detail."""
+        _meter().lowest = lowest
         _meter().lock(None)
 
     def zero(seconds=10):

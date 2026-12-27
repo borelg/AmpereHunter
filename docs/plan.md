@@ -108,7 +108,7 @@ All parts fit on a common 6 × 8 cm perfboard with 27 × 22 holes.
 | Logic samples | 100 kSPS, 8 inputs at 3.3 V | 100 kSPS, 8 inputs |
 | Sleep, up to about 0.3 mA | noise 0.08 µA per sample | resolution 0.2 µA |
 | Medium, up to about 30 mA | noise 7 µA per sample | resolution 0.5 to 50 µA |
-| High, up to the maximum | noise 131 µA per sample | resolution 1 mA |
+| High, up to the maximum | noise 140 µA per sample | resolution 1 mA |
 | Voltage drop at 1 A | 0.06 V, plus fuse and wiring | not compared |
 
 Noise and resolution are not the same measure, so the comparison is approximate. Averaging a phase reduces the noise. Simulated error, not exceeded in 95 % of runs:
