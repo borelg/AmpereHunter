@@ -55,6 +55,11 @@ def device():
     return AmpereHunter(demo=True)
 
 
+async def dialog(app, *kinds):
+    """Wait until it is complete: then something has the focus."""
+    await until(lambda: isinstance(app.screen, kinds) and app.screen.focused)
+
+
 async def keys(app, *names):
     """Press keys. Unlike pilot.press(), this does not wait until the computer is idle."""
     for name in names:
@@ -95,7 +100,7 @@ async def test_live_recording(tmp_path):
         await until(lambda: not app.recording and app.view.loaded)
         assert app.view.lost == 0
         await keys(app, "w")
-        await until(lambda: isinstance(app.screen, Question))
+        await dialog(app, Question)
         app.screen.query_one(Input).value = "a"
         await keys(app, "enter")
         await until(lambda: (tmp_path / "a.ampere").exists() and not app.unsaved)
@@ -111,13 +116,13 @@ async def test_outputs(tmp_path):
         await keys(app, "r")
         await until(lambda: app.recording and app.view.length > 20_000)
         await keys(app, "0")
-        await until(lambda: isinstance(app.screen, Output))
+        await dialog(app, Output)
         await keys(app, "p")
         await until(lambda: len(app.view.outputs) == 3)
         assert app._same == "amperehunter output 0 low 50ms"
         assert app.view.outputs[2].time - app.view.outputs[1].time == pytest.approx(0.05, abs=0.001)
         await keys(app, "3")
-        await until(lambda: isinstance(app.screen, Output))
+        await dialog(app, Output)
         await keys(app, "h")
         await until(lambda: app.view.outputs[-1].outputs[3] == "high")
         assert [c.number for c in app.channels if c.kind == "out"] in ([0], [0, 3])
@@ -202,7 +207,7 @@ async def test_names(file):
     async with running(file=str(file)) as (app, _):
         await loaded(app)
         await keys(app, "e")
-        await until(lambda: isinstance(app.screen, Names))
+        await dialog(app, Names)
         app.screen.query_one("#input0", Input).value = "wifi"
         app.screen.query_one("#input1", Input).value = ""
         await keys(app, "enter")
@@ -223,7 +228,8 @@ async def test_guided_calibration():
         app.meter.calibrate = lambda name, amps: asked.append((name, amps)) or app.meter.info()
         await keys(app, "c")
         for answer in answers:
-            await until(lambda: isinstance(app.screen, (Choice, Question)) and app.screen not in asked)
+            await until(lambda: app.screen not in asked)
+            await dialog(app, Choice, Question)
             asked.append(app.screen)
             app.screen.dismiss(answer)
         await until(lambda: ("fine", pytest.approx(3.28 / 22e3)) in asked)
@@ -263,13 +269,13 @@ async def test_quit_asks_to_save():
         await keys(app, "r")
         await until(lambda: app.recording and app.view.length > 20_000)
         await keys(app, "q")
-        await until(lambda: isinstance(app.screen, Choice))
+        await dialog(app, Choice)
         assert not app.recording
         app.screen.dismiss("cancel")
         await asyncio.sleep(0.1)
         assert app.is_running
         await keys(app, "q")
-        await until(lambda: isinstance(app.screen, Choice))
+        await dialog(app, Choice)
         app.screen.dismiss("discard")
         await until(lambda: app._exit)
 
