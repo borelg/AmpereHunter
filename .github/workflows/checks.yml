@@ -1,0 +1,47 @@
+# Checks the circuit, the layouts and the published figures. See docs/simulation-plan.md.
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hardware:
+    name: Schematic, PCB and perfboard
+    runs-on: ubuntu-24.04          # its KiCad version, 7.0, matches the board files
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install KiCad
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends kicad kicad-footprints kicad-symbols
+      - name: Perfboard against schematic
+        run: /usr/bin/python3 hardware/test_perfboard.py -v
+      - name: PCB against schematic, design rules and low-noise rules
+        if: always()
+        run: /usr/bin/python3 hardware/pcb/test_check.py -v
+
+  figures:
+    name: Range logic and published figures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install ngspice
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends ngspice
+      - name: Range logic of the bench program
+        run: python3 bench/test_autorange_bench.py -v
+      - name: Published figures
+        if: always()
+        run: python3 sim/test_published_figures.py -v
