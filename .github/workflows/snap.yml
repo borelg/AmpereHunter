@@ -28,8 +28,6 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: Plug in a virtual device
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq "linux-modules-extra-$(uname -r)"
           sudo modprobe vhci-hcd
           sudo modprobe cdc-acm
           uv sync --locked --project python
