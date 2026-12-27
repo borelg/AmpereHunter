@@ -180,7 +180,7 @@ supply → J1 VIN, this circuit, J1 VOUT → PPK2 VIN (ampere meter mode) → PP
 
 1. Join all grounds.
 2. Let the target set a pin high while it is awake. Connect it to GP0 through 1 kΩ and to a PPK2 logic input.
-3. Run `measure(60)`. It prints separate averages for GP0 low and high. **The sleep average reads too high if the target wakes up often:** the program assigns a sample of about 0.6 ms as a whole, so up to 0.6 ms of radio current can count as sleep. Let the target sleep for at least 30 s at a time, or compare the overall average.
+3. Run `measure(60)`. It prints separate averages for GP0 low and high. **The sleep average reads too high if the target wakes up often:** the program assigns a sample of about 0.6 ms as a whole, so up to 0.6 ms of radio current can count as sleep. Compare the overall average instead, or use the final firmware.
 4. Compare them with the PPK2's averages over the same phases.
 
 If the two disagree by more than the PPK2's stated tolerance, trust neither until a resistor load shows which one is wrong.

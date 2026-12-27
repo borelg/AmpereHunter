@@ -153,7 +153,7 @@ The range logic is also compiled for the PC and tested with the random devices o
 
 - **By default, automatic ranges now stop at medium,** because of the A2 results above. The fine range is an option.
 - **Phases need exact boundaries.** At first, sleep between bursts of 280 mA read 24 µA instead of 8 µA: the sample at the end of each burst was counted as sleep. Splitting that sample at the moment the logic input changes gives 8.1 µA. PC software must do the same.
-- **Zero, calibration, range limits and averages are rehearsed** with a deliberately inaccurate device: 4.5 % error before calibration, below 0.1 % after.
+- **Zero, calibration, range limits and averages are rehearsed** with a deliberately inaccurate device: 4.5 % error before calibration, about 0.1 % after.
 - **Range L should be an option, not the default.** It is needed only to see fine detail in sleep.
 - **The fuse has little margin at 2 A when hot.** It appears to hold only about 2.1 A at 50 °C; the current datasheet must confirm this.
 

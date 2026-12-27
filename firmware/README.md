@@ -77,7 +77,7 @@ Emulated RP2040 with the simulated circuit around it:
 | Logic against current, largest shift | 0.04 ms | 0.1 ms |
 | Comparator to Q1 gate signal | 0.02 µs | 2 µs |
 | Phases of 1 ms, 1 to 300 mA, up to 20 µF in the target, error | 7 % | 15 % |
-| Sleep of 8 µA between bursts of 300 mA, error | under 0.1 µA | 2.3 µA |
+| Sleep of 8 µA between bursts of 300 mA, error | under 0.2 µA | 2.3 µA |
 
 These use one typical device. The range logic also passes with [random devices](../docs/simulation-plan.md#results-of-stage-5).
 
