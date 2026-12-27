@@ -2,7 +2,7 @@
 
 Record and analyse the current of an embedded device with the [Ampere Hunter](https://github.com/borelg/AmpereHunter) power profiler, from a terminal interface, the command line, a script or a test.
 
-**Status:** tested with the real firmware on an emulated RP2040. **Not tested on real hardware, and not on PyPI yet.**
+**Status:** tested with the real firmware on an emulated RP2040, and through the USB driver of Linux with a virtual device. **Not tested on real hardware, and not on PyPI yet.**
 ## Install
 
 Python 3.11 or later, on Linux, macOS or Windows:
@@ -12,6 +12,15 @@ pip install "amperehunter[tui] @ git+https://github.com/borelg/AmpereHunter#subd
 ```
 
 Leave out `[tui]` if you do not need the terminal interface.
+
+**Snap for Linux:** not in the store yet. Build it with `snapcraft` in the main folder, then:
+
+```
+sudo snap install --dangerous ./amperehunter_*.snap
+sudo snap connect amperehunter:raw-usb   # allow access to USB, once
+```
+
+The snap contains the command line and the terminal interface, not the library for scripts. It reads and writes files in your home folder only.
 
 On Linux, your user needs access to serial ports: `sudo usermod -aG dialout $USER`, then log in again.
 

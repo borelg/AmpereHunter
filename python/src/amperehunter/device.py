@@ -46,8 +46,12 @@ def find_ports() -> list[str]:
     try:
         listed = list_ports.comports()
     except TypeError:  # pyserial, if it must not read the IDs
+        hidden = "this system hides which USB devices are connected"
+        hint = _snap_hint()
         raise DeviceNotFoundError(
-            _snap_hint() or "this system hides which USB devices are connected: name the port, such as /dev/ttyACM0"
+            f"{hint}. If that is done, {hidden}: use --port /dev/ttyACM0"
+            if hint
+            else f"{hidden}: name the port, such as /dev/ttyACM0"
         ) from None
     # Windows does not show the product name
     return sorted(

@@ -18,6 +18,8 @@ cat message
 grep 'snap connect amperehunter:raw-usb' message
 
 sudo snap connect amperehunter:raw-usb
+# The virtual device is not at the place of a real one, so it cannot be found without --port. Check the rule instead
+sudo grep -F '/sys/devices/pci**/usb[0-9]** r,' /var/lib/snapd/apparmor/profiles/snap.amperehunter.amperehunter
 amperehunter info --port /dev/ttyACM0
 amperehunter record 5s --press 0 --port /dev/ttyACM0 -o usb.ampere
 amperehunter report usb.ampere --json | tee report.json

@@ -223,7 +223,7 @@ It combines the data logger of the PPK2 with the look of a logic analyzer such a
 | All | `uv tool install "amperehunter[tui]"` | the same, plus the terminal interface |
 | Linux | `sudo snap install amperehunter` | command line and terminal interface |
 
-**The snap is for Linux only.** Snaps run in a sandbox, and access to the USB port must be [allowed by hand](https://snapcraft.io/docs/serial-port-interface) once after installation. Whether a sandboxed snap can reach the port on common Linux systems is not confirmed. If not, the snap is dropped and the package remains. It is published after the Python package.
+**The snap is for Linux only.** Snaps run in a sandbox, and access to USB must be allowed by hand once after installation: `sudo snap connect amperehunter:raw-usb`. This works on Ubuntu 24.04 with a virtual USB device. It is published after the Python package.
 
 ## What success means
 
