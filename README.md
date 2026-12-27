@@ -1,61 +1,37 @@
 # Ampere Hunter
 
-![ampere_hunter](images/ampere_hunter.png)
+[![Ampere Hunter on a perfboard and as a PCB](docs/img/versions.jpg)](https://borelg.github.io/AmpereHunter/)
 
-## Introduction.
+An open-source current profiler with USB-C for devices of 1.8 to 5 V. It measures from sleep current to 2 A and reads eight digital signals at the same time. You control it from Python, the command line or a terminal interface.
 
-Ampere Hunter is a project that has the aim of creating a simple tool to measure very small currents.
-I have been experiencing the need of measuring microampere several times.
-This is particularly useful when you deal with battery-powered IoT devices.
+> [!CAUTION]
+> **You build and use this device at your own risk.** It is an experimental hobby project, provided "as is" and without any warranty. To the maximum extent permitted by law, the authors and contributors accept no liability for injury, death, or damage of any kind. Never connect it to mains voltage, to a person or animal, or to equipment on which safety depends.
 
-For instance: how could you make sure that an ESP32-based device will last for the intended battery life?
-Consumption measurement is very important, especially if you plan to run your system on a single battery for months or years.
+**Status:** tested in simulation only. Nobody has built it yet, and the pictures are renderings.
 
-The target of the project is to put together something very simple that might provide guidance in the evaluation of the battery life.
-The simplicity of the implementation introduces errors and inacuracies, but I hope that with the mutual contribution of who is interested the system can be improved over time.
+## Build it
 
-> **Next version:** see the [product requirements](docs/prd.md) for a faster, scriptable Ampere Hunter, and the [technical plan](docs/plan.md).
+**[Open the interactive build guide](https://borelg.github.io/AmpereHunter/)**. It covers both versions, from the parts to the first measurement:
 
-## Hardware
+| Version | What it is |
+|---|---|
+| Perfboard | wired by hand, mostly through-hole parts, about €62 |
+| Custom PCB | 70 × 44 mm, surface-mount parts. **[Download the PCB files](https://github.com/borelg/AmpereHunter/raw/master/hardware/pcb/ampere_hunter_gerbers.zip)** (Gerber, ZIP) or open the [KiCad project](hardware/pcb) |
 
-When it comes to the components, the idea is to exploit as much as possible commercial components that are available on the most wellknown marketplaces.
-The implementation should be very simple also in terms of interface.
-My choice went for an ESP32 board as a controller and the HX711 as the sensing circuit.
-You can find online several attempt of using the HX711 (which is used as a load cell amplifier) for current measurement.
+## Use it
 
-The HX711 is connected to the ESP32 via DOUT and CLK pin and power supply from +5V and GND.
-A shunt resistor on the B channel is used to sense the current. I have chosen 1 ohm.
-Then E+ and E- are conneted to each side of the shunt resistor via two 10Mohm resistor to make sure that none of the input are left floating.
+![Two wake-ups of a simulated device in the terminal interface](docs/img/tui.png)
 
-Find here below a simple schematic.
+Try it without the device. You need Python 3.11 or later:
 
-![sch1](images/sch1.jpg)
+```
+pip install "amperehunter[tui] @ git+https://github.com/borelg/AmpereHunter#subdirectory=python"
+amperehunter tui --demo
+```
 
-![sch2](images/sch2.jpg)
+## More
 
-![device1](images/device1.jpg)
-
-
-## Firmware
-
-The firmware implementation is also very simple.
-Data are collected from HX711 channel B.
-(I have chosen to use channel B because it has a lower Gain and this brings about a wider sensing range. The Voltage range is also +-80mV when power supply is 5V.)
-Then data is converted through linear conditioning to microampere and printed over the serial output.
-
-Howevere, I have experienced difficulties at connecting the device to the PC USB and use the USB as power supply.
-I suggest to use a separate common power bank to supply your system.
-(this is not a good solution because the output voltage is variable on many inexpensive power bank. This is surely an improvement point for the future)
-Since a separate power supply is needed, I have added a TCP client to stream data to a TCP server that you can easily setup on your own local network.
-(If you have a linux PC this is enough "nc -l <port number>" , but ufw need to be allowed on the port you choose)
-	
-## Results
-
-Here below some early result of measurement from the system.
-
-![pic2](images/calib_curve.png)
-
-![pic1](images/avg_readingsVScurrent.png)
+[Software](python/README.md) · [Firmware](firmware/README.md) · [Circuit](docs/autorange-design.md) · [Technical plan](docs/plan.md) · [Requirements](docs/prd.md) · [Version 1](docs/v1.md)
 
 ## License
 

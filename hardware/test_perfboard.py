@@ -3,6 +3,7 @@
 Run: python3 hardware/test_perfboard.py      Requires: kicad-cli
 """
 import copy
+import json
 import os
 import subprocess
 import sys
@@ -12,6 +13,7 @@ import xml.etree.ElementTree as ElementTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import build_steps  # noqa: E402
 import layout  # noqa: E402
 
 # The PCB has filters that the perfboard does not. Their two sides count as one net.
@@ -151,6 +153,24 @@ class FaultsAreCaught(unittest.TestCase):
         nets = layout.NETS
         nets["O0"], nets["O1"] = ["J3.O1", "R23.2"], ["J3.O0", "R24.2"]
         self.assertEqual(len(differences(nets, schematic()[0])), 2)
+
+
+class BuildGuide(unittest.TestCase):
+    def test_each_part_is_placed_once(self):
+        self.assertEqual(sorted(sum(build_steps.PARTS, [])), sorted(layout.PARTS))
+
+    def test_each_wire_is_listed_once(self):
+        paths = sorted(wire["path"] for step in build_steps.data()["wires"] for wire in step)
+        self.assertEqual(paths, sorted([list(hole) for hole in path] for _, _, path in layout.UNDER))
+
+    def test_each_pin_with_a_wire_is_a_solder_point(self):
+        pins = build_steps.pin_at()
+        listed = {hole for wire in layout.UNDER for hole in build_steps.solder_points(wire)}
+        self.assertEqual({h for wire in layout.UNDER for h in wire[2] if h in pins}, listed & set(pins))
+
+    def test_the_data_of_the_guide_is_current(self):
+        with open(build_steps.DATA, encoding="utf-8") as file:
+            self.assertEqual(json.load(file), build_steps.data(), "run python3 hardware/build_steps.py")
 
 
 if __name__ == "__main__":

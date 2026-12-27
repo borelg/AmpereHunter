@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Build Ampere Hunter</title>
+<meta name="description" content="Step-by-step guide to build Ampere Hunter, an open-source current profiler, on a perfboard or as a custom PCB.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1512);--soft:light-dark(#edf4ef,#18221d);--ink:light-dark(#101613,#eef3f0);--dim:light-dark(#4b5751,#a9b6af);--line:light-dark(#c9d5cd,#34423a);--board:light-dark(#0b5d34,#0c4629);--go:light-dark(#0b5d34,#62d497);--on:light-dark(#fff,#08140d);--warn:light-dark(#fff1cc,#3a2c08);--edge:light-dark(#b97a00,#e9ab2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.12;margin:0 0 .5em;text-wrap:balance}h1{font-size:clamp(34px,6vw,52px)}h2{font-size:clamp(26px,4.4vw,36px)}h3{font-size:20px;margin-top:1.5em}
+p,ul,ol{margin:0 0 1em;max-width:68ch}li{margin-bottom:.4em}a{color:var(--go)}img{display:block;max-width:100%;height:auto;border-radius:10px}
+code{font:.9em ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:.12em .35em;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:14px;border-radius:8px;white-space:pre-wrap}pre code{padding:0}
+button,.button{font:inherit;font-weight:600;line-height:1.2;border:2px solid var(--go);border-radius:9px;padding:13px 20px;min-height:48px;background:var(--go);color:var(--on);cursor:pointer;text-decoration:none;display:inline-block}
+button.plain{background:none;color:var(--go)}button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--edge);outline-offset:2px}
+.wrap{width:min(1120px,100% - 32px);margin-inline:auto}
+header{background:var(--board);color:#fff}header .wrap{display:grid;grid-template-columns:1fr 1.05fr;gap:28px;align-items:center;padding-block:34px}header p{font-size:19px;margin:0}
+#start>*{margin-block:34px}
+#disclaimer{background:var(--warn);border:2px solid var(--edge);border-radius:12px;padding:20px 22px}#disclaimer p{max-width:86ch}
+label{cursor:pointer}#disclaimer label{display:flex;gap:12px;align-items:center;font-weight:600;min-height:44px}
+input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--go);margin:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}.two img{aspect-ratio:3/2;object-fit:cover;width:100%;margin-bottom:14px}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}nav .wrap{width:100%;display:flex;gap:14px;align-items:center;padding-block:8px}
+nav select{font:inherit;font-size:16px;flex:1;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px}
+nav button{padding:8px 14px;min-height:44px;font-size:16px}#bar{height:4px;background:var(--go);width:0}
+section{padding-block:28px 20px;scroll-margin-top:90px}#foot{display:flex;justify-content:space-between;gap:14px;padding-block:18px 48px;border-top:1px solid var(--line)}
+figure{margin:0 0 20px}.view{position:relative}.view img{width:100%}.view svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+iframe{width:100%;aspect-ratio:1604/1264;border:0;border-radius:10px;background:var(--soft);display:block}
+.tabs{display:flex;gap:8px;margin-bottom:10px}.tabs button{padding:8px 16px;min-height:44px;font-size:16px}
+table{border-collapse:collapse;width:100%;margin-bottom:1em;font-size:16px}td,th{text-align:left;padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:15px;color:var(--dim)}
+.side{display:grid;grid-template-columns:1.5fr 1fr;gap:28px;align-items:start}.side figure{position:sticky;top:76px}
+.wires{list-style:none;padding:0;margin:0}.wires li{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);margin:0;padding:4px 6px;border-radius:6px}.wires li.on{background:var(--soft)}
+.wires button{all:unset;flex:1;cursor:pointer;padding:5px 0;line-height:1.35}.wires button:focus-visible{outline:3px solid var(--edge)}.wires small{color:var(--dim);display:block;font-size:14.5px}
+.wires i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;border:1px solid var(--line)}.wires li:has(:checked) button{opacity:.5}
+.note{border-left:4px solid var(--edge);padding-left:14px}
+@media(max-width:760px){header .wrap,.two,.side{grid-template-columns:minmax(0,1fr)}.side{gap:12px}.side figure{top:62px;z-index:1;background:var(--bg);padding-bottom:6px;margin:0}.tabs{margin-bottom:6px}body{font-size:16.5px}#foot button{flex:1}}
+@media(prefers-reduced-motion:no-preference){#hot{animation:p 1s ease-in-out infinite alternate}@keyframes p{from{opacity:.55}}}
+</style></head><body>
+<header id="top"><div class="wrap"><div><h1>Build Ampere Hunter</h1><p>An open-source current profiler with USB-C. It measures from sleep current to 2 A and reads eight digital signals at the same time.</p></div>
+<picture><source srcset="img/render-perfboard.jpg" media="(prefers-reduced-motion:reduce)"><img src="img/build/build.webp" width="640" height="480" alt="The perfboard version being assembled, from the empty board to the finished device"></picture></div></header>
+
+<main class="wrap"><div id="start">
+<div id="disclaimer"><h2>Disclaimer: you build and use this device at your own risk</h2>
+<p>Ampere Hunter is an experimental hobby project. It is not a finished or certified product. It is provided "as is", without warranty of any kind. To the maximum extent permitted by law, the authors and contributors accept no liability for personal injury, death, fire, damage to devices or other property, loss of data, or any other direct or indirect damage arising from this guide, the design files, the software or the device.</p>
+<p>Use it only with sources of 1.8 to 5 V. Never connect it to mains voltage, to a person or animal, or to equipment on which safety depends. Do not leave it unattended while powered. If you cannot judge the risks, do not build it.</p>
+<p>The <a href="https://github.com/borelg/AmpereHunter/blob/master/LICENSE">MIT</a> and <a href="https://github.com/borelg/AmpereHunter/blob/master/LICENSE-HARDWARE">CERN-OHL-P</a> licences also apply.</p>
+<label id="agree" hidden><input type="checkbox" id="ok"> I have read this and accept the risk</label></div>
+<p class="note">Nobody has built this version yet. It is tested in simulation only, and the pictures of the board are renderings. If you are first, run the <a href="https://github.com/borelg/AmpereHunter/blob/master/docs/autorange-design.md#bench-test">bench test</a> before you connect a device you care about, and <a href="https://github.com/borelg/AmpereHunter/issues">tell us</a> what happened.</p>
+<div><h2>Choose a version</h2><div class="two">
+<div><img src="img/render-perfboard.jpg" width="1600" height="1180" alt="Perfboard version"><h3 style="margin-top:0">Perfboard</h3><p>Wired by hand on a 6 × 8 cm board, with mostly through-hole parts and 66 wires. The parts cost about €62. Build this one first: mistakes are easier to correct.</p><button data-go="perf">Build on a perfboard</button></div>
+<div><img src="img/render-pcb.jpg" width="1800" height="1200" alt="PCB version"><h3 style="margin-top:0">Custom PCB</h3><p>70 × 44 mm, made by a PCB maker from our files, with small surface-mount parts. No board has been made yet.</p><button data-go="pcb">Build the PCB</button></div></div>
+<p style="margin-top:1em">Both have the same ranges and use the same firmware and software.</p></div></div>
+
+<div id="guide">
+<nav hidden><div class="wrap"><button class="plain" id="home">Start</button><select id="steps" aria-label="Go to a step"></select></div><div id="bar"></div></nav>
+
+<section id="parts" data-path="perf"><h2>Get the parts</h2>
+<img src="img/build/parts.jpg" width="1500" height="1067" loading="lazy" alt="All parts of the perfboard version, with labels">
+<h3>For the board</h3><table>
+<tr><td>Controller</td><td>RP2040-Zero</td></tr>
+<tr><td>Sensor</td><td>INA228 module, <a href="https://docs.sparkfun.com/SparkFun_Qwiic_Current_Sensor_INA2XX/hardware/hardware%20overview">SparkFun SEN-31438</a>. Others do not fit this layout</td></tr>
+<tr><td>Q1, Q2, U2</td><td>FDS4465, DMP2035U, TLV7021DBVR</td></tr>
+<tr><td>Adapters</td><td>one SO-8 and two SOT-23-6, with pin rows 7.62 mm apart</td></tr>
+<tr><td>Q3, Q4</td><td>2N7000</td></tr>
+<tr><td>R1</td><td>0.05 Ω 1 %, 3 W</td></tr>
+<tr><td>R2, R3</td><td>1 Ω 1 % 0.5 W, 100 Ω 1 %</td></tr>
+<tr><td>R4, R5, R8</td><td>10 kΩ</td></tr>
+<tr><td>R6, R7</td><td>1 kΩ 1 %, 100 kΩ 1 %</td></tr>
+<tr><td>R15 to R26</td><td>12 × 1 kΩ</td></tr>
+<tr><td>C1, C3</td><td>10 µF, ceramic</td></tr>
+<tr><td>C2</td><td>100 nF, ceramic</td></tr>
+<tr><td>F1</td><td>resettable fuse, 2.5 A hold, such as MF-R250</td></tr>
+<tr><td>D1</td><td>P6KE6.8A. The CA type is wrong</td></tr>
+<tr><td>Board</td><td>perfboard 6 × 8 cm, 27 × 22 holes</td></tr>
+<tr><td>Headers</td><td>angled pins: 4, 5 and 9; straight pins: 5; sockets: 9, 9 and 5</td></tr>
+<tr><td>Insulated wire</td><td>0.5 mm² (thick) and about 0.14 mm² (thin, sense)</td></tr></table>
+<h3>Tools</h3><p>Soldering iron, multimeter, adjustable supply with a current limit. For calibration, one resistor each of 22 kΩ, 330 Ω and 10 Ω 5 W.</p>
+<p><a href="https://github.com/borelg/AmpereHunter/blob/master/docs/plan.md#bill-of-materials-draft-perfboard-version">Prices and shops</a></p></section>
+
+<section id="prepare" data-path="perf"><h2>Prepare the sensor and the adapters</h2>
+<ol><li>On the INA228 module, cut the SHUNT jumper open and close the VBUS jumper with solder.</li><li>Measure between IN+ and IN−. It must read above 10 kΩ.</li><li>Solder the straight 5-pin header to the module.</li><li>Solder Q1, Q2 and U2 to their adapters. The red rings mark pin 1.</li></ol>
+<img src="img/build/adapters.jpg" width="1732" height="520" loading="lazy" alt="Q1, Q2 and U2 on their adapters, pin 1 marked">
+<h3>Test Q1</h3><p>Set the multimeter to diode mode. With the red probe on the drain (upper row) and the black probe on the source, it must read 0.4 to 0.7 V. With the probes swapped, it must read open.</p></section>
+
+<section id="resistors" data-path="perf"><h2>Solder the small resistors</h2><p>Column 0, row 0 is the bottom left hole, seen from above.</p>
+<figure data-3d="1"><img src="img/build/step-2.jpg" width="1604" height="1264" loading="lazy" alt="Positions of R2 to R8 and R15 to R26"></figure></section>
+
+<section id="chips" data-path="perf"><h2>Solder R1, D1 and the chips</h2><p>The stripe of D1 points left. The flat side of Q3 and Q4 faces row 0. Keep pin 1 of the adapters where the last picture showed it.</p>
+<figure data-3d="2"><img src="img/build/step-3.jpg" width="1604" height="1264" loading="lazy" alt="Positions of R1, D1, Q1 to Q4 and U2"></figure></section>
+
+<section id="tall" data-path="perf"><h2>Solder the tall parts</h2>
+<figure data-3d="3"><img src="img/build/step-4.jpg" width="1604" height="1264" loading="lazy" alt="Positions of the capacitors, fuse, headers, sockets and sensor module"></figure></section>
+
+<section id="thick-wires" data-path="perf"><h2>Wire the current path</h2><p>Turn the board over from left to right: column 0 is now on the right. Tap a wire to see it in the picture, and tick it when it is soldered.</p>
+<div class="side"><figure data-3d="4"><img src="img/build/step-5.jpg" width="1604" height="1264" loading="lazy" alt="Wires of the current path on the underside"></figure><ul class="wires" data-wires="0"></ul></div></section>
+
+<section id="range-wires" data-path="perf"><h2>Wire the ranges and the wake-up detector</h2><p>The two sense wires must not touch any other joint on their way. Finished wires are grey in the picture.</p>
+<div class="side"><figure data-3d="5"><img src="img/build/step-6.jpg" width="1604" height="1264" loading="lazy" alt="Wires of the ranges and the wake-up detector"></figure><ul class="wires" data-wires="1"></ul></div>
+<h3>On the top side</h3><p>Connect hole 22,11 to IN+ of the module, and hole 20,11 to IN−.</p></section>
+
+<section id="logic-wires" data-path="perf"><h2>Wire the sensor, ground and logic</h2>
+<div class="side"><figure data-3d="6"><img src="img/build/step-7.jpg" width="1604" height="1264" loading="lazy" alt="Wires of the sensor, ground and logic"></figure><ul class="wires" data-wires="2"></ul></div>
+<h3>Clean the board</h3><p>Remove the flux, above all around R3 and VOUT. Residue leaks current and falsifies sleep readings.</p></section>
+
+<section id="order" data-path="pcb"><h2>Order the board</h2>
+<img src="img/render-pcb-top.jpg" width="1600" height="1040" loading="lazy" alt="Top view of the PCB">
+<p style="margin-top:1em"><a class="button" href="https://github.com/borelg/AmpereHunter/raw/master/hardware/pcb/ampere_hunter_gerbers.zip">Download the PCB files (Gerber, ZIP)</a></p>
+<p class="note">The files passed KiCad's design rules, but no board has been made yet. Print the board at 1:1 and check that your RP2040-Zero fits before you order.</p>
+<p>Upload the ZIP to a PCB maker such as JLCPCB and set:</p>
+<table><tr><td>Layers</td><td>4, in the order F_Cu, In1_Cu, In2_Cu, B_Cu</td></tr><tr><td>Size</td><td>70 × 44 mm, 1.6 mm thick</td></tr><tr><td>Copper</td><td>1 oz outer, 0.5 oz inner</td></tr><tr><td>Surface finish</td><td>ENIG</td></tr><tr><td>Impedance control</td><td>no</td></tr></table>
+<p>To change the design, open the <a href="https://github.com/borelg/AmpereHunter/tree/master/hardware/pcb">KiCad project</a>.</p></section>
+
+<section id="pcb-parts" data-path="pcb"><h2>Get the parts</h2><p>They differ from the perfboard version.</p><table id="bom"><tr><th>Part</th><th>Value</th><th>Footprint</th></tr></table>
+<h3>Tools</h3><p>Soldering iron with a fine tip or hot air, multimeter, adjustable supply with a current limit. For calibration, one resistor each of 22 kΩ, 330 Ω and 10 Ω 5 W.</p></section>
+
+<section id="pcb-solder" data-path="pcb"><h2>Solder the board</h2>
+<img src="img/render-pcb.jpg" width="1800" height="1200" loading="lazy" alt="Assembled PCB">
+<ol style="margin-top:1em"><li>Solder the small parts, U1 first. Its pins are 0.5 mm apart: check them for solder bridges.</li><li>Clean off the flux, above all around R3 and VOUT.</li><li>Solder the three headers.</li><li>Do the checks of the next step, then solder the RP2040-Zero. It sits on the plastic strips of its pins, because its main chip is on the underside.</li></ol></section>
+
+<section id="check"><h2>Check it without power</h2><p>Leave USB, the supply and the RP2040-Zero disconnected.</p>
+<ul class="wires" data-checks><li><input type="checkbox" id="c1"><label for="c1">VIN to VOUT: about 101 Ω</label></li><li><input type="checkbox" id="c2"><label for="c2">VIN to GND: no short</label></li><li><input type="checkbox" id="c3"><label for="c3">VOUT to GND: no short</label></li><li><input type="checkbox" id="c4"><label for="c4">3V3 to GND, where the RP2040-Zero goes: no short</label></li></ul>
+<p class="note" style="margin-top:1em">If one is wrong, do not connect power. Below 5 Ω from VIN to VOUT means a short, or a damaged Q1 or Q2.</p></section>
+
+<section id="firmware"><h2>Install the firmware</h2>
+<ol><li>Open the latest successful <a href="https://github.com/borelg/AmpereHunter/actions/workflows/checks.yml">Checks run</a>, sign in to GitHub, and download "firmware". Unzip it.</li><li>Hold BOOT on the RP2040-Zero while you connect it to the PC. A drive appears.</li><li>Copy <code>zephyr.uf2</code> to the drive.</li><li>Unplug USB. Put the RP2040-Zero in its place, with USB-C towards the edge.</li></ol>
+<figure data-path="perf" data-3d="7"><img src="img/render-perfboard.jpg" width="1600" height="1180" loading="lazy" alt="Finished perfboard version"></figure>
+<img data-path="pcb" src="img/render-pcb.jpg" width="1800" height="1200" loading="lazy" alt="Finished PCB version"></section>
+
+<section id="connect"><h2>Switch it on for the first time</h2><p>Leave your device disconnected. The software needs Python 3.11 or later:</p>
+<pre><code>pip install "amperehunter[tui] @ git+https://github.com/borelg/AmpereHunter#subdirectory=python"</code></pre>
+<ol><li>Connect USB.</li><li>Set the supply to 3.3 V and 100 mA. Check the polarity, then connect it to GND and VIN.</li><li>Run <code>amperehunter info</code>. It must show a supply of about 3.3 V.</li><li>Measure VOUT to GND: about 3.3 V.</li></ol>
+<p>On Linux, <a href="https://github.com/borelg/AmpereHunter/blob/master/python/README.md#install">allow access to the serial port</a> first.</p></section>
+
+<section id="calibrate"><h2>Calibrate it once</h2><p>Raise the current limit to 0.5 A, run <code>amperehunter tui</code> and press <code>c</code>. The program guides you through the three resistors. The 10 Ω resistor gets hot.</p>
+<img src="img/build/calibrate.png" width="1500" height="957" loading="lazy" alt="Calibration in the terminal interface"></section>
+
+<section id="measure"><h2>Take the first measurement</h2>
+<img src="img/build/connect.jpg" width="1500" height="1067" loading="lazy" alt="Supply, device and USB connected to the perfboard version">
+<ol style="margin-top:1em"><li>Set the supply to the voltage of your device, then switch it off.</li><li>Connect VOUT and GND to the supply pins of the device. If it has its own USB cable, that cable must not supply power.</li><li>Connect signals such as "radio on" to J2. They must not exceed 3.3 V.</li><li>Connect USB, then switch the supply on.</li><li>Run <code>amperehunter tui</code> and press <code>r</code> to record.</li></ol>
+<img src="img/tui.png" width="3400" height="2112" loading="lazy" alt="Two wake-ups of a simulated device in the terminal interface">
+<p style="margin-top:1em">This simulated device wakes up every 2 s. The right side shows how much charge each phase uses. The same works <a href="https://github.com/borelg/AmpereHunter/blob/master/python/README.md">from the command line and from Python</a>.</p>
+<p class="note">Above 1 A, use short, thick wires. The fuse may not trip with a small supply, so set a current limit.</p></section>
+
+<section id="problems"><h2>If something is wrong</h2><table>
+<tr><th>Problem</th><th>Check</th></tr>
+<tr><td>The software finds no device</td><td>the USB cable carries data; the firmware is installed; on Linux, access to the serial port</td></tr>
+<tr><td>The sensor is not found</td><td>SDA, SCL, 3V3 and GND of the sensor</td></tr>
+<tr><td>The supply reads 0 V</td><td>F1 and polarity; on the perfboard, the VBUS jumper of the module</td></tr>
+<tr><td>VOUT is far below VIN with USB connected</td><td>Q1 to Q4</td></tr>
+<tr><td>The sleep current is too high</td><td>flux around R3 and VOUT; run <code>amperehunter zero</code> again without the device</td></tr>
+<tr><td>The device restarts when it wakes up</td><td>U2, R6, R7 and C1; shorter wires to the device</td></tr></table>
+<p>Still stuck? <a href="https://github.com/borelg/AmpereHunter/issues">Open an issue</a> with a photo of both sides.</p></section>
+
+<div id="foot" hidden><button class="plain" id="back">Back</button><button id="next">Next</button></div></div>
+<p style="padding-block:20px 40px;font-size:15px"><a href="https://github.com/borelg/AmpereHunter">Ampere Hunter on GitHub</a></p></main>
+<script>
+{
+const $=i=>document.getElementById(i),all=(q,e=document)=>[...e.querySelectorAll(q)],NS='http://www.w3.org/2000/svg';
+const NETS={GND:'#222',SUPPLY:'#a0308c',VIN:'#d62828',A:'#b5651d',B:'#c9a200',OUT:'#e07a00','3V3':'#c2185b',SDA:'#1565c0',SCL:'#00838f',ALERT:'#5c6bc0',CMP:'#0097a7',REF:'#8d6e63',QH:'#6a4fb3',QM:'#6a4fb3',G1:'#9c27b0',G2:'#9c27b0'};
+let state={ok:false,path:'',done:{}};
+try{state={...state,...JSON.parse(localStorage.getItem('amperehunter-guide')||'{}')}}catch{}
+const save=()=>{try{localStorage.setItem('amperehunter-guide',JSON.stringify(state))}catch{}};
+const tick=(box,id)=>{box.checked=!!state.done[id];box.onchange=()=>{state.done[id]=box.checked;save()}};
+const steps=()=>all('#guide>section').filter(s=>!s.dataset.path||s.dataset.path===state.path);
+let now=null;
+const title=(s,i)=>`${i+1}. ${s.querySelector('h2').textContent}`;
+const show=()=>{
+  const id=location.hash.slice(1),target=all('#guide>section').find(s=>s.id===id);
+  if(target&&target.dataset.path&&state.ok&&state.path!==target.dataset.path){state.path=target.dataset.path;save()}
+  const list=state.ok&&state.path?steps():[],i=list.indexOf(target),on=i>=0;now=on?target:null;
+  $('top').hidden=$('start').hidden=on;document.querySelector('nav').hidden=$('foot').hidden=!on;
+  all('#guide>section').forEach(s=>s.hidden=s!==now);all('section [data-path]').forEach(e=>e.hidden=e.dataset.path!==state.path);
+  if(on){$('steps').replaceChildren(...list.map((s,k)=>new Option(title(s,k),s.id,false,k===i)));$('bar').style.width=`${100*(i+1)/list.length}%`;$('next').hidden=i===list.length-1;document.title=`${title(target,i)} | Ampere Hunter`}
+  else document.title='Build Ampere Hunter';
+  scrollTo(0,0)};
+const move=d=>{const l=steps(),s=l[l.indexOf(now)+d];location.hash=s?s.id:''};
+$('back').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('home').onclick=()=>location.hash='';$('steps').onchange=e=>location.hash=e.target.value;
+const agreed=()=>all('[data-go]').forEach(b=>b.disabled=!state.ok);
+$('agree').hidden=false;$('ok').checked=state.ok;agreed();$('ok').onchange=e=>{state.ok=e.target.checked;save();agreed()};
+all('[data-go]').forEach(b=>b.onclick=()=>{state.path=b.dataset.go;save();location.hash=steps()[0].id});
+all('[data-checks] input').forEach(b=>tick(b,b.id));
+
+all('figure[data-3d]').forEach(f=>{                       // picture or 3D model
+  const img=f.querySelector('img'),view=document.createElement('div'),tabs=document.createElement('div');view.className='view';tabs.className='tabs';
+  img.replaceWith(view);view.append(img);f.prepend(tabs);let frame=null;
+  const pick=three=>{if(three&&!frame){frame=document.createElement('iframe');frame.title='3D model of this step';frame.src=`3d/index.html#${f.dataset['3d']}`;f.append(frame)}
+    if(frame)frame.hidden=!three;view.hidden=three;[...tabs.children].forEach((b,k)=>{b.className=k==three?'':'plain';b.setAttribute('aria-pressed',k==three)})};
+  ['Picture','3D'].forEach((t,k)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>pick(!!k);tabs.append(b)});f.pick=pick;pick(false)});
+
+fetch('build.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+  $('bom').tBodies[0].append(...d.pcb.map(([ref,n,value,print])=>{const r=document.createElement('tr');for(const t of[ref,(n>1?n+' × ':'')+value,print.replace(/_/g,' ')])r.insertCell().textContent=t;return r}));
+  all('[data-wires]').forEach(list=>{
+    const figure=list.parentNode.querySelector('figure'),svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','0 0 1604 1264');figure.querySelector('.view').append(svg);
+    const at=([c,r])=>[802-(X0+c*2.54-40)*S,632-(Y0+r*2.54-30)*S];
+    const mark=(w,li)=>{const same=li.className==='on';list.querySelectorAll('.on').forEach(e=>e.className='');svg.replaceChildren();if(same)return;li.className='on';figure.pick(false);
+      const g=document.createElementNS(NS,'g'),p=w.path.map(at).join(' ');g.id='hot';
+      for(const[c,n]of[['#fff',26],['#ff2a6d',14]]){const l=document.createElementNS(NS,'polyline');for(const[k,v]of Object.entries({points:p,fill:'none',stroke:c,'stroke-width':n,'stroke-linecap':'round','stroke-linejoin':'round'}))l.setAttribute(k,v);g.append(l)}
+      w.solder.map(at).forEach(([x,y])=>{const o=document.createElementNS(NS,'circle');for(const[k,v]of Object.entries({cx:x,cy:y,r:14,fill:'#fff',stroke:'#ff2a6d','stroke-width':6}))o.setAttribute(k,v);g.append(o)});svg.append(g)};
+    list.append(...d.wires[+list.dataset.wires].map(w=>{
+      const li=document.createElement('li'),box=document.createElement('input'),b=document.createElement('button'),dot=document.createElement('i'),small=document.createElement('small'),text=l=>l.map(h=>h.join(',')).join(' → ');
+      const bends=w.path.filter(h=>!w.solder.some(s=>s[0]===h[0]&&s[1]===h[1]));
+      box.type='checkbox';box.setAttribute('aria-label',`${w.net} ${text(w.solder)} is soldered`);tick(box,`${w.net} ${text(w.path)}`);dot.style.background=NETS[w.net]||'#2e7d32';
+      small.textContent=`${w.net}, ${w.kind}, ${w.mm} mm`+(bends.length?`, bend at ${text(bends)}`:'');b.append(dot,text(w.solder),small);b.onclick=()=>mark(w,li);li.append(box,b);return li}))})
+}).catch(()=>all('[data-wires]').forEach(l=>{l.textContent='The wire list could not be loaded. Reload the page to try again.'}));
+const S=1500/92,X0=6.98,Y0=3.33;                          // hole 0,0 in mm, as in hardware/layout.py
+addEventListener('hashchange',show);show();
+}
+</script></body></html>
