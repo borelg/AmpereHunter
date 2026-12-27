@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Ampere Hunter: build it in 3D</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#22272b);--ink:light-dark(#111417,#f1f3f5);--dim:light-dark(#4a545d,#aab4bd);--go:light-dark(#0b6b3a,#5fd394);--on:light-dark(#fff,#0c1a12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif;display:grid;grid-template-rows:minmax(0,1fr) auto}
+#stage{position:relative;min-height:0}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#load{position:absolute;inset:auto 0 45%;text-align:center}
+footer{background:var(--panel);padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 14px;align-items:center}
+#text{min-height:5.6em;text-align:center;max-width:44em;margin:auto}h1{font-size:19px;margin:0 0 2px}p{margin:0;color:var(--dim)}
+button{font:600 16px system-ui,sans-serif;border:0;border-radius:8px;padding:13px 18px;background:var(--go);color:var(--on);cursor:pointer}
+button:disabled{opacity:.35;cursor:default}button:focus-visible,canvas:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#dots{grid-column:1/-1;display:flex;gap:6px}#dots i{flex:1;height:5px;border-radius:3px;background:color-mix(in srgb,var(--dim) 35%,transparent)}#dots i.on{background:var(--go)}
+[hidden]{display:none!important}
+@media(max-width:620px){footer{grid-template-columns:1fr 1fr}#text{grid-column:1/-1;order:-1}}
+</style></head><body>
+<div id="stage"><canvas id="c" tabindex="0" aria-label="3D model of the perfboard. Drag to rotate, pinch or scroll to zoom."></canvas><div id="load" role="status">Loading the model…</div></div>
+<footer><div id="dots"></div><button id="back">Back</button><div id="text" aria-live="polite"><h1 id="h"></h1><p id="t"></p></div><button id="next">Next</button></footer>
+<script src="three/three.min.js"></script>
+<script src="three/OrbitControls.js"></script>
+<script src="three/GLTFLoader.js"></script>
+<script src="three/RoomEnvironment.js"></script>
+<script>
+{
+const STEPS=[['Empty board','6 × 8 cm perfboard, 27 × 22 holes. Drag to rotate, pinch to zoom.'],
+['Small resistors','R2 to R8, and R15 to R26. R8 ends up under the RP2040-Zero.'],
+['Chips, R1 and D1','The three adapter boards, Q3, Q4, the large resistor and the diode. The stripe of D1 points left.'],
+['Tall parts','Capacitors, fuse, pin headers, sockets and the sensor module.'],
+['Thick wires','They carry the current of the target.',1],
+['Ranges and wake-up','Thin wires, and two sense wires that continue on the top side.',1],
+['Sensor, ground and logic','The last wires.',1],
+['Finished','Plug in the RP2040-Zero, USB-C towards the edge.']];
+const LAST=[0,1,2,3,4,5,6,8],$=i=>document.getElementById(i),cv=$('c'),st=$('stage');
+const V=(x,y,z)=>new THREE.Vector3(x,z,-y),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;
+const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,1,5,2000),ct=new THREE.OrbitControls(cam,cv);
+sc.environment=new THREE.PMREMGenerator(r).fromScene(new THREE.RoomEnvironment(),.04).texture;
+const sun=new THREE.DirectionalLight(0xfff4e6,1.6);sun.position.copy(V(-60,130,170));sun.target.position.copy(V(40,30,0));sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-90,right:90,top:90,bottom:-90,far:500});sun.shadow.bias=-.0006;sun.shadow.normalBias=.15;sc.add(sun,sun.target);
+const under=new THREE.HemisphereLight(0xffffff,0xffffff,1);sc.add(under);
+ct.enableDamping=!calm;ct.minDistance=25;ct.maxDistance=700;
+const mats=new Set(),parts=[...Array(9)].map(()=>[]);const wanted=()=>/^#[1-7]$/.test(location.hash)?+location.hash[1]:null,embed=wanted();   // #1 to #7: one step inside the guide, without buttons
+if(embed!==null)document.querySelector('footer').hidden=true;
+let step=embed===null?7:embed-1,side=null,move=null,drop=null,ready=false;
+STEPS.forEach(()=>$('dots').append(document.createElement('i')));
+const look=(low,now)=>{side=low;mats.forEach(m=>m.envMapIntensity=low?.22:.8);under.visible=low;const f=Math.max(1,1.35/cam.aspect)*.95,t=V(41,29,2),p=low?V(41,62,-178*f):V(41-52*f,29-94*f,2+99*f);
+ if(calm||now){cam.position.copy(p);ct.target.copy(t)}else move={a:cam.position.clone(),b:p,c:ct.target.clone(),d:t,s:performance.now()}};
+const show=(n,now)=>{const on=n>step;step=n;$('h').textContent=STEPS[n][0];$('t').textContent=STEPS[n][1];$('back').disabled=!n;$('next').disabled=n===STEPS.length-1;
+ [...$('dots').children].forEach((d,i)=>d.className=i<=n?'on':'');parts.forEach((l,i)=>l.forEach(o=>{o.visible=i<=LAST[n];o.position.y=o.userData.y}));
+ drop=on&&!calm&&!now?{l:parts[LAST[n]],d:STEPS[n][2]?-1:1,s:performance.now()}:null;if(!!STEPS[n][2]!==side)look(!!STEPS[n][2],now)};
+$('back').onclick=()=>show(step-1);$('next').onclick=()=>show(step+1);
+addEventListener('keydown',e=>{if(e.target===cv)return;if(e.key==='ArrowRight'&&!$('next').disabled)show(step+1);if(e.key==='ArrowLeft'&&step)show(step-1)});
+cv.addEventListener('pointerdown',()=>move=null);
+new ResizeObserver(()=>{const w=st.clientWidth,h=st.clientHeight;if(!w||!h)return;r.setPixelRatio(Math.min(devicePixelRatio,2));r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(!ready){ready=true;show(step,true);look(!!STEPS[step][2],true)}}).observe(st);
+const ease=(s,ms,n)=>1-(1-Math.min(1,(n-s)/ms))**3;
+const tick=n=>{if(move){const e=ease(move.s,800,n);cam.position.lerpVectors(move.a,move.b,e);ct.target.lerpVectors(move.c,move.d,e);if(e===1)move=null}
+ if(drop){const e=ease(drop.s,900,n);drop.l.forEach(o=>o.position.y=o.userData.y+drop.d*45*(1-e));if(e===1)drop=null}ct.update();r.render(sc,cam);requestAnimationFrame(tick)};
+requestAnimationFrame(tick);
+fetch('perfboard.glb').then(q=>{if(!q.ok)throw 0;return q.arrayBuffer()}).then(b=>new Promise((ok,no)=>new THREE.GLTFLoader().parse(b,'',ok,no))).then(g=>{
+ [...g.scene.children].forEach(o=>{const m=/^s(\d)_/.exec(o.name);if(m)parts[+m[1]].push(o);o.userData.y=o.position.y;o.traverse(q=>{if(q.isMesh){q.castShadow=q.receiveShadow=true;mats.add(q.material);q.material.envMapIntensity=side?.22:.8}})});
+ sc.add(g.scene);$('load').hidden=true;show(step,true);if(embed!==null)setTimeout(()=>show(embed),500)}).catch(()=>$('load').textContent='The model could not be loaded. Reload the page to try again.');
+}
+</script></body></html>

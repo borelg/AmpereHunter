@@ -2,6 +2,8 @@
 
 **Untested prototype.** This board uses the [auto-ranging circuit](../../docs/autorange-design.md). Nothing has been built yet. Run the [bench test](../../docs/autorange-design.md#bench-test) on the [perfboard version](../../docs/plan.md#perfboard-version) before ordering: a fault in the circuit is cheaper to find there than on a PCB.
 
+**[Download the Gerber files](https://github.com/borelg/AmpereHunter/raw/master/hardware/pcb/ampere_hunter_gerbers.zip).** You build and use this board at your own risk: read the [disclaimer](https://borelg.github.io/AmpereHunter/#disclaimer) first.
+
 ![Rendering of the board](../../docs/img/render-pcb.jpg)
 
 *Rendering, not a photo. See also the [top view](../../docs/img/render-pcb-top.jpg).*
