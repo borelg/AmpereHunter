@@ -196,7 +196,7 @@ The module's own shunt must be disconnected, because this circuit uses its own r
 
 - **[Firmware](../firmware/README.md):** written with Zephyr, tested on an emulated RP2040. It reads the sensor continuously over I2C and samples the logic inputs with the RP2040's programmable I/O. One clock timestamps both. Pull-down resistors can be enabled on unused inputs only, because on a used input they would draw current from the target.
 - **Transport:** the board's own USB port. Current and logic data together need about 1.5 Mbit/s, below the 12 Mbit/s bus speed.
-- **PC software:** documented protocol, Python library, command-line tool and phase reports. All use is scripted; there is no live plot.
+- **PC software:** Python library, command line and terminal interface, defined in the [requirements](prd.md#pc-software).
 - **Calibration:** zero offset plus one known current per range, checked with a basic multimeter (B3).
 
 ## Milestones
@@ -205,7 +205,7 @@ The module's own shunt must be disconnected, because this circuit uses its own r
 |---|---|---|
 | 1 | **Bench test** of the perfboard with the [test program](autorange-design.md#bench-test) | all 12 steps pass; noise, wake-up dip and PPK2 comparison support M1, M2 and M4 |
 | 2 | **Final firmware**, logic inputs and digital outputs | M3, M4, S1, U1 and L1 to L5 pass; recommended sources tested; decision on S4 and S5 |
-| 3 | **PC software:** library, phase reports, export | P1 to P4 pass |
+| 3 | **PC software:** library, command line, terminal interface | P1 to P9 and T1 to T6 pass |
 | 4 | **Build guide and outside test** | three outside people build it; first release |
 | 5 | **Custom PCB** | prototype built and tested, corrected with the results of Milestone 1 |
 

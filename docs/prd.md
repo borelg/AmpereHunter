@@ -1,6 +1,6 @@
 # Ampere Hunter v2: product requirements
 
-**Status:** version 1.5, 27 December 2026. New: four digital outputs that operate the target from a script (L3 to L5). Removed: the live plot (P5), because the profiler is used from scripts and the Python library lets anyone build one. Ordinary resistors no longer count towards the component limit (B4). Since version 1.4, the maximum current is 2 A instead of 1 A. Since version 1.3, the target is always powered from an external source, and the built-in 3.3 V supply (S2) moved to a later release. Since version 1.2, logic inputs accept 3.3 V signals only. As in version 1.1, simplicity comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
+**Status:** version 1.6, 27 December 2026. New: the [PC software](#pc-software) is defined, including a terminal interface with a live graph (T1 to T6). Since version 1.5, four digital outputs operate the target from a script (L3 to L5). Ordinary resistors no longer count towards the component limit (B4). Since version 1.4, the maximum current is 2 A instead of 1 A. Since version 1.3, the target is always powered from an external source, and the built-in 3.3 V supply (S2) moved to a later release. Since version 1.2, logic inputs accept 3.3 V signals only. As in version 1.1, simplicity comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
 
 ## Summary
 
@@ -63,7 +63,7 @@ output 0 low 50      press the button on output 0 for 50 ms
 - **Wi-Fi or Bluetooth in the profiler.** A cable is simpler, and adds no radio noise.
 - **Mains, high voltage or charging current.** Outside the use case and unsafe for this design.
 - **A general-purpose logic analyzer or signal generator.** The inputs mark phases and the outputs switch slowly. Protocols and PWM are not planned.
-- **A graphical application.** Use is scripted.
+- **A graphical desktop application.** Scripts and a terminal interface cover the use cases.
 - **An adjustable supply inside the profiler.** External sources do this well and keep the shield simple.
 - **Requiring a bench power supply.** Not every maker has one, and it is not portable.
 - **Selling kits or assembled units.** Files only at first.
@@ -88,10 +88,20 @@ output 0 low 50      press the button on output 0 for 50 ms
 | S4 | Switch target power from a script | power is fully cut even when the target and its supply are both connected to the PC |
 | S5 | Start and fail safely | target power is off at start-up, turns off on a short circuit, and survives a reversed supply |
 | U1 | Keep the target connected to the PC by USB while measuring | flashing and serial logging work during a capture, and M1 and M2 still hold |
-| P1 | Provide a Python library and command-line tool for Windows, macOS and Linux | every device function works without a graphical app |
+| P1 | Provide a Python library and command-line tool for Windows, macOS and Linux | every device function works from both, on all three systems |
 | P2 | Report current by phase | splits by logic state or current threshold; reports count, duration, average, peak, charge and energy |
-| P3 | Support automated tests | a script can fail when a phase exceeds its charge limit |
+| P3 | Support automated tests | `record --check` ends with exit code 1 when a phase exceeds a limit in the project file |
 | P4 | Export open formats | CSV, plus a documented compact format |
+| P6 | Record for 1 hour in full detail | 1 hour is recorded and reported with 0 samples lost, using less than 500 MB of memory |
+| P7 | Never turn lost data into a wrong result | with bytes removed from the stream at random, every gap is reported, and no wrong sample is used |
+| P8 | Keep recordings safe | after the cable is pulled or the program is killed, everything up to the last 2 seconds can be opened |
+| P9 | Leave the target in a known state | outputs are off after an error, Ctrl-C or a crash of the script |
+| T1 | Show a live graph in a terminal | current on a logarithmic scale and the logic inputs, updated at least 5 times per second while recording; no sample lost |
+| T2 | Never hide a short pulse | a pulse of 1 ms is visible at every zoom level |
+| T3 | Examine a recording | pause, zoom, move and select a time span; show average, peak, time, charge and phases for the window and the selection |
+| T4 | Operate the target | set each output, and send timed pulses |
+| T5 | Guide the setup | a first-time user zeroes and calibrates with a multimeter, following only the screen |
+| T6 | Teach scripting | every action shows the command line that does the same |
 | B1 | One base board and one perfboard shield; through-hole parts and ready-made modules only | built from the guide with no custom PCB |
 | B4 | Few parts | at most 20 components on the shield, not counting connectors and ordinary resistors. No resistor networks; on a PCB, ordinary resistors and ceramic capacitors are size 0805 |
 | B2 | Cost and effort | ≤ €80 including the base board and VAT, without the external supply; built in one weekend |
@@ -112,6 +122,102 @@ output 0 low 50      press the button on output 0 for 50 ms
 - Logic signals of 1.8 V, which need a level converter.
 - Finer sleep accuracy, using switched ranges.
 - Triggers that start a capture on a logic or current event.
+
+## PC software
+
+One Python package, **`amperehunter`**, with three ways to use it. The command line and the terminal interface only call the library, so all three give the same results.
+
+| | For | Example |
+|---|---|---|
+| **Library** | test scripts and own tools | `meter.record(60)` |
+| **Command line** | quick measurements and automated tests | `amperehunter record 60s --check` |
+| **Terminal interface** | first steps, setup and looking at recordings | `amperehunter tui` |
+
+### Why Python
+
+- **It is fast enough.** The profiler sends 151 kB/s. Reading and decoding it took less than 1 % of one processor core in a test over a simulated port. A real USB port has not been tested yet.
+- **It suits the users.** Test scripts for embedded devices are often written in Python, and it needs no compiler.
+- **The delicate timing is not on the PC.** The firmware timestamps everything, and has survived a PC pause of 0.5 s without loss in emulation.
+
+**USB is the risk, not Python.** [SEGGER](https://kb.segger.com/CDC) reported in 2019 that Windows 10 can lose data on this type of USB connection. That is why P7 requires the library to detect any gap.
+
+### Library
+
+```python
+from amperehunter import AmpereHunter
+
+with AmpereHunter() as meter:                 # finds the device; outputs go off at the end
+    with meter.recording("button.ampere") as recording:
+        meter.sleep(2)
+        meter.output(0, "low", ms=50)         # press the button
+        meter.sleep(5)
+
+report = recording.phases(radio=0, sensor=1)  # phase name = logic input
+assert report["radio"].charge < 4e-3          # always A, C, V, J and s
+```
+
+- **All values are in basic SI units**, without prefixes. Text output adds them.
+- **The averaging rules** in the [firmware description](../firmware/README.md#data-format) are applied by the library. Nobody has to know them.
+- **Lost data raises an error** when a report covers a gap, unless the script explicitly accepts it.
+- **Dependencies:** pyserial and NumPy only. Python 3.11 or later.
+
+### Command line
+
+| Command | Does |
+|---|---|
+| `info` | show the device, supply voltage, calibration and outputs |
+| `record 60s` | record, then print the phase report. `--check` applies the limits, `-o` names the file, `--press 0` holds output 0 low for 50 ms at the start |
+| `report FILE` | print the phase report of a recording |
+| `export FILE` | write CSV: every sample, or averages with `--every 1ms` |
+| `output 0 low 50ms` | send a timed pulse to an output |
+| `zero`, `calibrate` | guided setup with a multimeter |
+| `tui` | open the terminal interface, with or without a recording |
+
+- **Results go to standard output,** messages and progress to standard error. `--json` gives results for other programs.
+- **Exit codes:** 0 success, 1 limit exceeded, 2 wrong command, 3 device problem or lost data.
+- **An output lasts only while the program runs.** The command line therefore offers pulses only. To hold an output, use the library or the terminal interface.
+- **`--demo` replaces the device with a simulated one,** in all three. Anyone can try the software before building the hardware.
+
+### Project file
+
+`ampere.toml` sits next to the target's firmware, is optional, and serves all three:
+
+```toml
+[phases]                       # the first phase that matches wins
+radio  = { input = 0 }         # input 0 is high
+sensor = { input = 1 }
+active = { above = "5 mA" }    # by current, when no pin is available
+                               # everything else is "other"
+[limits]
+radio = { charge = "4 mC" }
+other = { average = "10 uA" }
+```
+
+### Recordings
+
+A `.ampere` file holds one line of JSON with the settings and phase names, then the data [exactly as the device sent it](../firmware/README.md#data-format). It is written while recording. One hour takes about 550 MB.
+
+### Terminal interface
+
+It works like the data logger of the PPK2, within the limits of a terminal: a live graph, logic inputs below it, and figures for the visible window and for a selection.
+
+![Mock-up of the terminal interface](img/tui-mockup.png)
+
+*Mock-up with invented data.*
+
+- **Screens:** capture and examination, guided setup, open and save.
+- **Keyboard and mouse** both work. The minimum size is 100 × 30 characters.
+- **Not included:** the PPK2's scope mode with triggers (planned as P2), and image export.
+
+### Installation
+
+| System | Command | Contains |
+|---|---|---|
+| All | `pip install amperehunter` | library and command line |
+| All | `uv tool install "amperehunter[tui]"` | the same, plus the terminal interface |
+| Linux | `sudo snap install amperehunter` | command line and terminal interface |
+
+**The snap is for Linux only.** Snaps run in a sandbox, and access to the USB port must be [allowed by hand](https://snapcraft.io/docs/serial-port-interface) once after installation. Whether a sandboxed snap can reach the port on common Linux systems is not confirmed. If not, the snap is dropped and the package remains. It is published after the Python package.
 
 ## What success means
 
@@ -165,7 +271,7 @@ The 1.5 µA limit in M1 suits the main use case. An ESP32 chip draws about 5 to 
 
 1. **Design the circuit** to match this document ([technical plan](plan.md)).
 2. **Prove the measurement** on the base board and a first perfboard shield (M1 to M4).
-3. **Add** target power control, logic inputs, digital outputs and phase reports.
+3. **Add** target power control, logic inputs, digital outputs and the PC software, in this order: library, command line, terminal interface, snap.
 4. **Outside build test** with 3 makers, then the first release.
 5. **Custom PCB option.**
 
