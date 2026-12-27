@@ -1,6 +1,6 @@
 # Ampere Hunter v2: product requirements
 
-**Status:** version 1.6, 27 December 2026. New: the [PC software](#pc-software) is defined, including a terminal interface with a live graph (T1 to T6). Since version 1.5, four digital outputs operate the target from a script (L3 to L5). Ordinary resistors no longer count towards the component limit (B4). Since version 1.4, the maximum current is 2 A instead of 1 A. Since version 1.3, the target is always powered from an external source, and the built-in 3.3 V supply (S2) moved to a later release. Since version 1.2, logic inputs accept 3.3 V signals only. As in version 1.1, simplicity comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
+**Status:** version 1.7, 27 December 2026. New: the terminal interface shows the inputs and outputs [like a logic analyzer](#terminal-interface) (T3, T7). Since version 1.6, the [PC software](#pc-software) is defined, including a terminal interface with a live graph (T1 to T6). Since version 1.5, four digital outputs operate the target from a script (L3 to L5). Ordinary resistors no longer count towards the component limit (B4). Since version 1.4, the maximum current is 2 A instead of 1 A. Since version 1.3, the target is always powered from an external source, and the built-in 3.3 V supply (S2) moved to a later release. Since version 1.2, logic inputs accept 3.3 V signals only. As in version 1.1, simplicity comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
 
 ## Summary
 
@@ -62,7 +62,7 @@ output 0 low 50      press the button on output 0 for 50 ms
 - **Matching every PPK2 figure.** A simple build matters more than the last microampere.
 - **Wi-Fi or Bluetooth in the profiler.** A cable is simpler, and adds no radio noise.
 - **Mains, high voltage or charging current.** Outside the use case and unsafe for this design.
-- **A general-purpose logic analyzer or signal generator.** The inputs mark phases and the outputs switch slowly. Protocols and PWM are not planned.
+- **A general-purpose logic analyzer or signal generator.** The interface borrows the look of one, but the inputs mark phases and the outputs switch slowly. Protocols and PWM are not planned.
 - **A graphical desktop application.** Scripts and a terminal interface cover the use cases.
 - **An adjustable supply inside the profiler.** External sources do this well and keep the shield simple.
 - **Requiring a bench power supply.** Not every maker has one, and it is not portable.
@@ -98,10 +98,11 @@ output 0 low 50      press the button on output 0 for 50 ms
 | P9 | Leave the target in a known state | outputs are off after an error, Ctrl-C or a crash of the script |
 | T1 | Show a live graph in a terminal | current on a logarithmic scale and the logic inputs, updated at least 5 times per second while recording; no sample lost |
 | T2 | Never hide a short pulse | a pulse of 1 ms is visible at every zoom level |
-| T3 | Examine a recording | pause, zoom, move and select a time span; show average, peak, time, charge and phases for the window and the selection |
+| T3 | Examine a recording | pause, zoom, move and set two markers; show average, peak, time and charge for the window and between the markers, and the phases between the markers |
 | T4 | Operate the target | set each output, and send timed pulses |
 | T5 | Guide the setup | a first-time user zeroes and calibrates with a multimeter, following only the screen |
 | T6 | Teach scripting | every action shows the command line that does the same |
+| T7 | Show digital signals like a logic analyzer | each connected input is a named, colored waveform on the time axis of the current. Pointing at a pulse shows its width, period, frequency, duty cycle, average current and charge. Keys jump to the next and previous edge |
 | B1 | One base board and one perfboard shield; through-hole parts and ready-made modules only | built from the guide with no custom PCB |
 | B4 | Few parts | at most 20 components on the shield, not counting connectors and ordinary resistors. No resistor networks; on a PCB, ordinary resistors and ceramic capacitors are size 0805 |
 | B2 | Cost and effort | ≤ €80 including the base board and VAT, without the external supply; built in one weekend |
@@ -166,7 +167,7 @@ assert report["radio"].charge < 4e-3          # always A, C, V, J and s
 | Command | Does |
 |---|---|
 | `info` | show the device, supply voltage, calibration and outputs |
-| `record 60s` | record, then print the phase report. `--check` applies the limits, `-o` names the file, `--press 0` holds output 0 low for 50 ms at the start |
+| `record 60s` | record, then print the phase report. Without a time, record until Ctrl-C. `--check` applies the limits, `-o` names the file, `--press 0` holds output 0 low for 50 ms at the start |
 | `report FILE` | print the phase report of a recording |
 | `export FILE` | write CSV: every sample, or averages with `--every 1ms` |
 | `output 0 low 50ms` | send a timed pulse to an output |
@@ -174,7 +175,7 @@ assert report["radio"].charge < 4e-3          # always A, C, V, J and s
 | `tui` | open the terminal interface, with or without a recording |
 
 - **Results go to standard output,** messages and progress to standard error. `--json` gives results for other programs.
-- **Exit codes:** 0 success, 1 limit exceeded, 2 wrong command, 3 device problem or lost data.
+- **Exit codes:** 0 success, 1 limit exceeded, 2 wrong command or file, 3 device problem or lost data, 130 stopped with Ctrl-C.
 - **An output lasts only while the program runs.** The command line therefore offers pulses only. To hold an output, use the library or the terminal interface.
 - **`--demo` replaces the device with a simulated one,** in all three. Anyone can try the software before building the hardware.
 
@@ -199,15 +200,20 @@ A `.ampere` file holds one line of JSON with the settings and phase names, then 
 
 ### Terminal interface
 
-It works like the data logger of the PPK2, within the limits of a terminal: a live graph, logic inputs below it, and figures for the visible window and for a selection.
+It combines the data logger of the PPK2 with the look of a logic analyzer such as [Saleae Logic](https://support.saleae.com/user-guide/using-logic/measurements-timing-markers), within the limits of a terminal.
 
 ![Mock-up of the terminal interface](img/tui-mockup.png)
 
 *Mock-up with invented data.*
 
+- **One time axis** for everything: digital signals at the top, the current below. A change on an input can be followed straight down to its effect on the current.
+- **Channels have a name and a color,** which also mark their phases. Inputs that are not in use are hidden.
+- **Outputs are channels too.** A dashed line means off (disconnected), a solid line low or high.
+- **Point at a pulse** with the mouse, or jump to it with the keys, to see its timing and **the charge used during it**.
+- **Two markers,** A1 and A2, measure everything between them.
 - **Screens:** capture and examination, guided setup, open and save.
-- **Keyboard and mouse** both work. The minimum size is 100 × 30 characters.
-- **Not included:** the PPK2's scope mode with triggers (planned as P2), and image export.
+- **Keyboard and mouse** both work. The minimum size is 100 × 30 characters; below 120 × 38, the figures on the right open with a key.
+- **Not included:** triggers (planned as P2), protocol decoding, and image export. The inputs are read 100,000 times per second, which is too slow for most protocols.
 
 ### Installation
 

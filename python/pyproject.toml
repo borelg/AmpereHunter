@@ -13,6 +13,9 @@ classifiers = [
     "Topic :: Software Development :: Embedded Systems",
 ]
 
+[project.scripts]
+amperehunter = "amperehunter.cli:main"
+
 [project.urls]
 Repository = "https://github.com/borelg/AmpereHunter"
 
@@ -32,6 +35,7 @@ select = ["ALL"]
 ignore = ["ANN401", "COM812", "CPY", "D203", "D213", "EM", "PLR0913", "TRY003"]
 
 [tool.ruff.lint.per-file-ignores]
+"src/amperehunter/cli.py" = ["T201"]
 "tests/**" = ["ANN", "ARG", "D", "E501", "FBT", "INP001", "PLR2004", "S", "SLF001", "T201"]
 
 [tool.pytest.ini_options]
