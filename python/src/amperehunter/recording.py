@@ -1,6 +1,5 @@
 """Recordings on disk: one line of JSON, then the data exactly as the device sent it."""
 
-import csv
 import json
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -166,27 +165,31 @@ class Recording:
         if held:
             yield held.trace(step)
 
-    def to_csv(self, path: str | Path, every: str | float | None = None) -> None:
+    def to_csv(self, path: str | Path | TextIO, every: str | float | None = None) -> None:
         """Write a table: every valid sample, or one line for each step of time, such as "1 ms".
 
         With steps, an input counts as high if it was high at any time in the step.
         """
-        inputs = [f"input{i}" for i in range(INPUTS)]
-        with Path(path).open("w", newline="", encoding="utf-8") as file:
-            writer = csv.writer(file)
-            if every is None:
-                writer.writerow(["time_s", "current_a", *inputs])
-                for block in self.blocks():
-                    valid = block.status == VALID
-                    ends = block.ends[valid]
-                    current = self.info.amps(block.raw[valid], block.ranges[valid])
-                    _write(file, ends, [current], block.logic[ends - block.start])
-                return
-            step = _step(every)
-            writer.writerow(["time_s", "average_a", "minimum_a", "maximum_a", *inputs])
-            for part in self._trace(step):
-                slots = np.rint(part.time / SLOT).astype(np.int64)
-                _write(file, slots, [part.average, part.minimum, part.maximum], part.inputs)
+        step = None if every is None else _step(every)
+        if isinstance(path, (str, Path)):
+            with Path(path).open("w", newline="", encoding="utf-8") as file:
+                self._to_csv(file, step)
+        else:
+            self._to_csv(path, step)
+
+    def _to_csv(self, file: TextIO, step: int | None) -> None:
+        columns = ["current_a"] if step is None else ["average_a", "minimum_a", "maximum_a"]
+        file.write(",".join(["time_s", *columns, *(f"input{i}" for i in range(INPUTS))]) + "\r\n")
+        if step is None:
+            for block in self.blocks():
+                valid = block.status == VALID
+                ends = block.ends[valid]
+                current = self.info.amps(block.raw[valid], block.ranges[valid])
+                _write(file, ends, [current], block.logic[ends - block.start])
+            return
+        for part in self._trace(step):
+            slots = np.rint(part.time / SLOT).astype(np.int64)
+            _write(file, slots, [part.average, part.minimum, part.maximum], part.inputs)
 
 
 def _lost(parser: StreamParser) -> int:

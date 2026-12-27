@@ -167,7 +167,7 @@ assert report["radio"].charge < 4e-3          # always A, C, V, J and s
 | Command | Does |
 |---|---|
 | `info` | show the device, supply voltage, calibration and outputs |
-| `record 60s` | record, then print the phase report. `--check` applies the limits, `-o` names the file, `--press 0` holds output 0 low for 50 ms at the start |
+| `record 60s` | record, then print the phase report. Without a time, record until Ctrl-C. `--check` applies the limits, `-o` names the file, `--press 0` holds output 0 low for 50 ms at the start |
 | `report FILE` | print the phase report of a recording |
 | `export FILE` | write CSV: every sample, or averages with `--every 1ms` |
 | `output 0 low 50ms` | send a timed pulse to an output |
@@ -175,7 +175,7 @@ assert report["radio"].charge < 4e-3          # always A, C, V, J and s
 | `tui` | open the terminal interface, with or without a recording |
 
 - **Results go to standard output,** messages and progress to standard error. `--json` gives results for other programs.
-- **Exit codes:** 0 success, 1 limit exceeded, 2 wrong command, 3 device problem or lost data.
+- **Exit codes:** 0 success, 1 limit exceeded, 2 wrong command or file, 3 device problem or lost data, 130 stopped with Ctrl-C.
 - **An output lasts only while the program runs.** The command line therefore offers pulses only. To hold an output, use the library or the terminal interface.
 - **`--demo` replaces the device with a simulated one,** in all three. Anyone can try the software before building the hardware.
 

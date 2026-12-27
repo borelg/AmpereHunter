@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from amperehunter import AmpereHunter, DeviceError, device
+from amperehunter import AmpereHunter, DeviceError, cli, device
 
 EMULATOR = Path(__file__).parents[2] / "sim" / "emulator"
 pytestmark = pytest.mark.skipif("FIRMWARE" not in os.environ, reason="FIRMWARE is not set")
@@ -170,3 +170,20 @@ def test_killed_program(emulator):
 def test_low_supply(emulator):
     with AmpereHunter(emulator(supply=2.5).name) as meter, pytest.raises(DeviceError, match="3 V"):
         meter.output(0, "high")
+
+
+def test_command_line(emulator, tmp_path, monkeypatch, capsys):
+    """A whole test of a target, as a script would run it."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "ampere.toml").write_text(
+        '[phases]\nradio = { input = 0 }\nbutton = { input = 2 }\n[limits]\nbutton = { charge = "1.3 mC" }\n'
+    )
+    port = ("--port", emulator().name)
+    assert cli.main(["info", *port]) == 0
+    assert cli.main(["output", "0", "low", "5ms", *port]) == 0
+    assert cli.main(["record", "3s", "--press", "0", "--check", "-o", "a.ampere", *port]) == 0
+    capsys.readouterr()
+    (tmp_path / "ampere.toml").write_text((tmp_path / "ampere.toml").read_text().replace("1.3 mC", "1.0 mC"))
+    assert cli.main(["report", "a.ampere", "--check", "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["violations"][0]["value"] == pytest.approx(1.2e-3, rel=0.05)

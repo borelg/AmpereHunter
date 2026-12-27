@@ -1,8 +1,8 @@
 # Ampere Hunter for Python
 
-Record and analyse the current of an embedded device with the [Ampere Hunter](https://github.com/borelg/AmpereHunter) power profiler, from a script or a test.
+Record and analyse the current of an embedded device with the [Ampere Hunter](https://github.com/borelg/AmpereHunter) power profiler, from the command line, a script or a test.
 
-**Status:** tested with the real firmware on an emulated RP2040. **Not tested on real hardware, and not on PyPI yet.** The command line and the terminal interface follow.
+**Status:** tested with the real firmware on an emulated RP2040. **Not tested on real hardware, and not on PyPI yet.** The terminal interface follows.
 
 ## Install
 
@@ -14,7 +14,37 @@ pip install "git+https://github.com/borelg/AmpereHunter#subdirectory=python"
 
 On Linux, your user needs access to serial ports: `sudo usermod -aG dialout $USER`, then log in again.
 
-## Example
+## Command line
+
+Try it without a device:
+
+```
+amperehunter record 5s --demo
+```
+
+| Command | Purpose |
+|---|---|
+| `info` | show the device, supply voltage, calibration and outputs |
+| `record 60s` | record, then report each phase. Without a time, record until Ctrl-C |
+| `report FILE` | report each phase of a recording |
+| `export FILE` | write CSV: every sample, or averages with `--every 1ms` |
+| `output 0 low 50ms` | pulse an output, then disconnect it |
+| `zero` | store offset and leakage |
+| `calibrate` | calibrate the ranges, step by step, with resistors and a multimeter |
+
+- **`record`** also takes `-o FILE` to keep the recording, `--press 0` to hold output 0 low for 50 ms at the start, and `--check` to apply [limits](#limits).
+- **Results go to standard output,** messages to standard error. `--json` prints results for other programs.
+- **Exit codes:** 0 success, 1 limit exceeded, 2 wrong command or file, 3 device problem or lost data, 130 stopped with Ctrl-C.
+
+In an automated test, this presses the button and fails if a phase exceeds its limit in `ampere.toml`:
+
+```
+amperehunter record 10s --press 0 --check
+```
+
+`--check` passes only if the result is reliable. If data is missing, or a current was too high to measure, the exit code is 3.
+
+## Library
 
 Press the target's button, record what happens, and fail if a transmission uses more than 4 mC:
 
@@ -77,7 +107,7 @@ total       1    7.01 s   921 µA   280 mA  6.46 mC  100.0 %
 
 ## Limits
 
-Keep the phases and limits of a target in a file, `ampere.toml`:
+Keep the phases and limits of a target in a file, `ampere.toml`. The command line finds it in the current folder:
 
 ```toml
 [phases]
@@ -88,6 +118,8 @@ active = { above = "5 mA" }
 radio = { charge = "4 mC" }
 other = { average = "10 uA" }
 ```
+
+From a script:
 
 ```python
 project = Project.load("ampere.toml")
