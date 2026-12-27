@@ -1,0 +1,50 @@
+# Builds the snap, and tests it inside its sandbox with a virtual USB device.
+name: Snap
+on:
+  pull_request:
+    paths: ['snap/**', 'sim/usb/**', 'python/src/**', 'python/pyproject.toml', '.github/workflows/snap.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snap:
+    name: Snap for Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: canonical/action-build@v1
+        id: build
+      - uses: actions/upload-artifact@v6
+        with:
+          name: snap
+          path: ${{ steps.build.outputs.snap }}
+      - uses: astral-sh/setup-uv@v7
+      - name: Plug in a virtual device
+        run: |
+          sudo modprobe vhci-hcd
+          sudo modprobe cdc-acm
+          uv sync --locked --project python
+          sudo sh -c 'nohup python/.venv/bin/python sim/usb/virtual_device.py > /tmp/device.log 2>&1 &'
+          for _ in $(seq 50); do [ -e /dev/ttyACM0 ] && break; sleep 0.2; done
+          cat /tmp/device.log
+          ls -l /dev/ttyACM0
+          sudo chmod a+rw /dev/ttyACM0
+          python/.venv/bin/amperehunter info
+      - name: Test the snap
+        env:
+          SNAP_FILE: ${{ steps.build.outputs.snap }}
+        run: |
+          sudo snap install --dangerous "$SNAP_FILE"
+          sim/usb/test_snap.sh
+      - name: What the sandbox refused
+        if: always()
+        run: |
+          sudo journalctl -k --no-pager | grep 'apparmor="DENIED"' | grep amperehunter | tail -30 || true
+          cat /tmp/device.log || true
