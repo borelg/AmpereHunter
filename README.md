@@ -14,6 +14,8 @@ Consumption measurement is very important, especially if you plan to run your sy
 The target of the project is to put together something very simple that might provide guidance in the evaluation of the battery life.
 The simplicity of the implementation introduces errors and inacuracies, but I hope that with the mutual contribution of who is interested the system can be improved over time.
 
+> **Next version:** see the [product requirements](docs/prd.md) for a faster, scriptable Ampere Hunter, and the [technical plan](docs/plan.md).
+
 ## Hardware
 
 When it comes to the components, the idea is to exploit as much as possible commercial components that are available on the most wellknown marketplaces.
@@ -55,7 +57,6 @@ Here below some early result of measurement from the system.
 
 ![pic1](images/avg_readingsVScurrent.png)
 
+## License
 
-
-
-
+Code: [MIT](LICENSE). Hardware design files and documentation: [CERN-OHL-P-2.0](LICENSE-HARDWARE).

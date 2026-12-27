@@ -1,0 +1,144 @@
+# Checks the circuit, the layouts and the published figures. See docs/simulation-plan.md.
+name: Checks
+on:
+  pull_request:
+    paths-ignore: ['**.md']
+  push:
+    branches: [master]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hardware:
+    name: Schematic, PCB, circuit and noise
+    runs-on: ubuntu-24.04          # its KiCad version, 7.0, matches the board files
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install KiCad and ngspice
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends kicad kicad-footprints kicad-symbols ngspice
+      - name: Perfboard against schematic
+        run: /usr/bin/python3 hardware/test_perfboard.py -v
+      - name: PCB against schematic, design rules and low-noise rules
+        if: always()
+        run: /usr/bin/python3 hardware/pcb/test_check.py -v
+      - uses: actions/cache@v5
+        if: always()
+        with:
+          path: sim/downloads
+          key: downloads-${{ hashFiles('sim/downloads.py') }}
+      - name: Download models, MicroPython and boot ROM
+        id: downloads
+        if: always()
+        run: python3 sim/downloads.py
+      - name: Circuit simulated from the schematic
+        if: always() && steps.downloads.outcome == 'success'
+        run: python3 sim/test_circuit.py -v
+      - name: Noise, supply ripple and accuracy
+        if: always() && steps.downloads.outcome == 'success'
+        run: python3 sim/test_noise.py -v
+      - name: Range logic of the firmware, with random devices
+        if: always() && steps.downloads.outcome == 'success'
+        run: python3 sim/test_firmware_ranges.py -v
+
+  figures:
+    name: Range logic and published figures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Range logic of the bench program
+        run: python3 bench/test_autorange_bench.py -v
+      - name: Published figures
+        if: always()
+        run: python3 sim/test_published_figures.py -v
+
+  models:
+    name: Part models and emulated RP2040
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install ngspice
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends ngspice
+      - uses: actions/cache@v5
+        with:
+          path: sim/downloads
+          key: downloads-${{ hashFiles('sim/downloads.py') }}
+      - name: Download models, MicroPython and boot ROM
+        run: python3 sim/downloads.py
+      - name: Manufacturers' models against datasheets
+        run: python3 sim/test_models.py -v
+      - name: Bench program on an emulated RP2040
+        if: always()
+        working-directory: sim/emulator
+        run: |
+          npm ci
+          npm test
+
+  firmware:
+    name: Zephyr firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ZEPHYR_BASE: ${{ github.workspace }}/../zephyr-workspace/zephyr
+      ZEPHYR_SDK_INSTALL_DIR: ${{ github.workspace }}/../zephyr-workspace/zephyr-sdk-1.0.1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/cache@v5
+        with:
+          path: sim/downloads
+          key: downloads-${{ hashFiles('sim/downloads.py') }}
+      - name: Install Zephyr and its compiler
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends device-tree-compiler ninja-build
+          python3 sim/downloads.py
+          mkdir -p ../zephyr-workspace/manifest
+          sed 's/path: firmware/path: manifest/' firmware/west.yml > ../zephyr-workspace/manifest/west.yml
+          cd ../zephyr-workspace
+          python3 -m venv venv
+          venv/bin/pip -q install west
+          from=https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v1.0.1
+          curl -sSfL --retry 5 -O $from/sha256.sum
+          for file in zephyr-sdk-1.0.1_linux-x86_64_minimal toolchain_gnu_linux-x86_64_arm-zephyr-eabi; do
+            curl -sSfL --retry 5 -O $from/$file.tar.xz
+          done
+          sha256sum -c --ignore-missing sha256.sum
+          tar xf zephyr-sdk-1.0.1_linux-x86_64_minimal.tar.xz
+          mkdir -p zephyr-sdk-1.0.1/gnu
+          tar xf toolchain_gnu_linux-x86_64_arm-zephyr-eabi.tar.xz -C zephyr-sdk-1.0.1/gnu
+          venv/bin/west init -l manifest
+          venv/bin/west update --narrow -o=--depth=1
+          venv/bin/pip -q install -r zephyr/scripts/requirements-base.txt
+      - name: Build
+        run: |
+          source ../zephyr-workspace/venv/bin/activate
+          cd ../zephyr-workspace
+          west build -b rp2040_zero -d "$GITHUB_WORKSPACE/firmware/build" "$GITHUB_WORKSPACE/firmware"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: firmware
+          path: firmware/build/zephyr/zephyr.uf2
+      - name: Firmware on an emulated RP2040 with the simulated circuit
+        working-directory: sim/emulator
+        run: |
+          npm ci
+          npm run firmware

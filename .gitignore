@@ -1,0 +1,6 @@
+__pycache__/
+*.kicad_prl
+*-backups/
+sim/downloads/
+firmware/build/
+node_modules/
