@@ -125,8 +125,8 @@ async def test_outputs(tmp_path):
         await dialog(app, Output)
         await keys(app, "h")
         await until(lambda: app.view.outputs[-1].outputs[3] == "high")
-        assert [c.number for c in app.channels if c.kind == "out"] in ([0], [0, 3])
-        assert "OUT 3" in screen(app)
+        assert "OUT 3" in screen(app)  # this also refreshes the channels
+        assert [c.number for c in app.channels if c.kind == "out"] == [0, 3]
         assert "high" in screen(app)
         app.unsaved = False
 
