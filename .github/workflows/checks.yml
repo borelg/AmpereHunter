@@ -46,6 +46,9 @@ jobs:
       - name: Noise, supply ripple and accuracy
         if: always() && steps.downloads.outcome == 'success'
         run: python3 sim/test_noise.py -v
+      - name: Range logic of the firmware, with random devices
+        if: always() && steps.downloads.outcome == 'success'
+        run: python3 sim/test_firmware_ranges.py -v
 
   figures:
     name: Range logic and published figures
@@ -134,7 +137,7 @@ jobs:
         with:
           name: firmware
           path: firmware/build/zephyr/zephyr.uf2
-      - name: Every sample arrives, on an emulated RP2040
+      - name: Firmware on an emulated RP2040 with the simulated circuit
         working-directory: sim/emulator
         run: |
           npm ci

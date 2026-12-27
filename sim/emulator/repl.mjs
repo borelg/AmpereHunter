@@ -88,6 +88,27 @@ function fixI2C(i2c) {
   };
 }
 
+// rp2040js cannot erase or write the flash memory, so the functions for this in the RP2040's ROM are replaced.
+// Return a function that runs the replacement if the processor is about to enter one of them.
+function flashFunctions(mcu) {
+  const { core, flash } = mcu, half = (address) => mcu.readUint16(address), found = new Map();
+  const actions = {
+    IF: () => {}, EX: () => {}, FC: () => {}, CX: () => {},       // connect, leave and enter the reading mode
+    RE: ([at, size]) => flash.fill(0xff, at, at + size),
+    RP: ([at, data, size]) => { for (let i = 0; i < size; i++) flash[at + i] &= mcu.readUint8(data + i); },
+  };
+  for (let at = half(0x14); half(at); at += 4) {
+    const action = actions[String.fromCharCode(half(at) & 0xff, half(at) >> 8)];
+    if (action) found.set(half(at + 2) & ~1, action);
+  }
+  return () => {
+    const action = core.PC < 0x4000 && found.get(core.PC);
+    if (!action) return;
+    action(core.registers);
+    core.PC = core.LR & ~1;
+  };
+}
+
 // An RP2040 with a program in its flash memory and a PC on its USB port.
 export class Machine {
   constructor(uf2, { slowdown = 1 } = {}) {
@@ -108,6 +129,7 @@ export class Machine {
     // rp2040js runs the programmable I/O on a timer of its own, unrelated to the processor's clock.
     // Here step() advances both together, so that reaction times are correct.
     for (const pio of this.mcu.pio) pio.run = () => {};
+    this.flash = flashFunctions(this.mcu);
     replaceSysTick(this.mcu);
     for (const i2c of this.mcu.i2c) fixI2C(i2c);
     // The cable stays connected, so its status bit must not raise an interrupt each time the status changes.
@@ -118,22 +140,75 @@ export class Machine {
       update();
       usb.sieStatus |= cable;
     };
+    // rp2040js sends packets in no time. A real one of 64 bytes takes about 55 us, or longer if the PC is busy.
+    const sent = usb.indicateBufferReady.bind(usb);
+    this.held = null;                               // packets waiting for a paused PC
+    usb.indicateBufferReady = (endpoint, out) => {
+      if (out || !endpoint) return sent(endpoint, out);
+      this.mcu.clock.createAlarm(() => {
+        if (this.held) this.held.push(endpoint); else sent(endpoint, false);
+      }).schedule(55e3);
+    };
+  }
+
+  // A program on the PC opens or closes the serial port. rp2040js addresses this request to the device instead
+  // of its serial interface, and Zephyr ignores it then.
+  openPort(open) {
+    this.mcu.usbCtrl.sendSetupPacket(Uint8Array.of(0x21, 0x22, open ? 3 : 0, 0, 0, 0, 0, 0));
+  }
+
+  // The PC stops fetching data. Return a function that ends the pause.
+  pausePC() {
+    this.held = [];
+    return () => {
+      const { held } = this;
+      this.held = null;
+      for (const endpoint of held) this.mcu.usbCtrl.buffStatus |= 1 << endpoint * 2;
+      this.mcu.usbCtrl.buffStatusUpdated();
+    };
   }
 
   // Advance by one instruction, or to the next event while the processor sleeps.
   step() {
-    const { clock, core, pio } = this.mcu;
-    const nanos = core.waiting ? Math.max(1, clock.nanosToNextAlarm) : core.executeInstruction() * this.cycle;
+    const { clock, core } = this.mcu;
+    this.flash();
+    if (core.waiting && core.checkForInterrupts()) core.waiting = false;    // rp2040js forgets this for SysTick
+    const nanos = core.waiting ? Math.max(1, this.nextEvent()) : core.executeInstruction() * this.cycle;
     if (core.waiting) this.idle += nanos;
     const end = clock.nanos + nanos;
     while (clock.nanos < end) {
-      let busy = false;            // a stalled state machine only needs a look after each event
-      for (const block of pio) {
-        if (block.stopped) continue;
-        for (const machine of block.machines) busy ||= machine.enabled && !machine.waiting;
+      clock.tick(Math.min(end - clock.nanos, this.nextEvent()));
+      this.stepPIO();
+    }
+  }
+
+  // ns until something happens without the processor. A stalled state machine only needs a look after each event.
+  nextEvent() {
+    const { clock, pio } = this.mcu;
+    let wait = clock.nanosToNextAlarm || Infinity;
+    for (const block of pio) {
+      if (block.stopped) continue;
+      for (const machine of block.machines) {
+        if (machine.enabled && !machine.waiting) wait = Math.min(wait, (machine.due ?? 0) - clock.nanos);
       }
-      clock.tick(Math.min(end - clock.nanos, busy ? CYCLE : clock.nanosToNextAlarm || Infinity));
-      for (const block of pio) if (!block.stopped) block.step();
+    }
+    return Math.max(0, wait);
+  }
+
+  // rp2040js ignores the state machines' clock dividers. Here each instruction is due at its own time.
+  stepPIO() {
+    const { clock, pio } = this.mcu;
+    for (const block of pio) {
+      if (block.stopped) continue;
+      for (const machine of block.machines) {
+        if (!machine.enabled) { machine.due = undefined; continue; }
+        const stalled = machine.waiting;
+        if (!stalled && clock.nanos < (machine.due ?? 0)) continue;
+        machine.step();
+        const period = CYCLE * ((machine.clockDivInt || 65536) + machine.clockDivFrac / 256);
+        machine.due = (stalled || machine.due === undefined ? clock.nanos : machine.due) + period;
+      }
+      block.checkChangedPins();
     }
   }
 

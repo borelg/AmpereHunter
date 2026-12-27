@@ -9,8 +9,9 @@ const CONVERSION_US = [50, 84, 150, 280, 540, 1052, 2074, 4120];
 
 export class Board {
   constructor(mcu, { supply = 3.3, load = 8e-6, r1 = 0.05, r2 = 1, r3 = 100, q1 = 9e-3, q2 = 27e-3,
-    cap = 10e-6, comparatorDelay = 0.3e-6, noise = 0, address = 0x40 } = {}) {
-    Object.assign(this, { mcu, supply, load, r1, r2, r3, q1, q2, cap, comparatorDelay, noise, address });
+    cap = 10e-6, comparatorDelay = 0.3e-6, noise = 0, address = 0x40,
+    offset = 0, leak = 0 } = {}) {     // the sensor's offset in V, and leakage in A
+    Object.assign(this, { mcu, supply, load, r1, r2, r3, q1, q2, cap, comparatorDelay, noise, address, offset, leak });
     this.clock = mcu.clock;
     this.drop = 0;                 // V across the resistors in use
     this.integral = 0;             // V s since the conversion started
@@ -24,6 +25,7 @@ export class Board {
     this.repeated = 0;                      // times a conversion was read again
     this.results = [];                      // every conversion, if `keep` is set
     this.keep = false;
+    this.alerts = true;                     // false: the ALERT wire is broken
     this.events = [];                       // [seconds, name], for the tests
     this.comparator = mcu.clock.createAlarm(() => this.updateComparator());
     this.output = mcu.clock.createAlarm(() => this.setPin());
@@ -53,7 +55,7 @@ export class Board {
   }
 
   advance() {
-    const dt = this.now() - this.time, final = this.load * this.ohms, tau = this.ohms * this.cap;
+    const dt = this.now() - this.time, final = (this.load + this.leak) * this.ohms, tau = this.ohms * this.cap;
     const left = (this.drop - final) * Math.exp(-dt / tau);
     this.integral += final * dt + (this.drop - final - left) * tau;
     this.drop = final + left;
@@ -77,7 +79,7 @@ export class Board {
 
   updateComparator() {
     this.advance();
-    const threshold = this.supply / 101, final = this.load * this.ohms;
+    const threshold = this.supply / 101, final = (this.load + this.leak) * this.ohms;
     const above = this.drop >= threshold * (1 - 1e-9);
     if (above !== this.above) {
       this.above = above;
@@ -110,7 +112,7 @@ export class Board {
   convert() {
     this.advance();
     const average = this.integral / (this.now() - this.started);
-    const volts = average + this.noise * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+    const volts = average + this.offset + this.noise * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
     const mode = this.registers.get(0x01) >> 12;
     if (mode & 2) this.raw = Math.max(-0x80000, Math.min(0x7ffff, Math.round(volts / LSB)));
     if (mode & 1) this.bus = Math.round(this.supply / VBUS_LSB);
@@ -118,7 +120,7 @@ export class Board {
     this.conversions++;
     if (this.keep) this.results.push(this.raw);
     const alerts = this.registers.get(0x0b) ?? 0;
-    if (alerts & 0x4000) {
+    if (alerts & 0x4000 && this.alerts) {
       this.mcu.gpio[PIN.ALERT].setInputValue(false);
       if (!(alerts & 0x8000)) this.release.schedule(5e3);
     }

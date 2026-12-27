@@ -1,6 +1,6 @@
 # Simulation pipeline: plan
 
-**Status:** [stages 1 to 4](#stages) are done; stages 5 and 6 are not built yet. The pipeline checks the [auto-ranging circuit](autorange-design.md) without hardware. GitHub runs it on every change and shows the result in the pull request, readable on a phone.
+**Status:** [stages 1 to 5](#stages) are done; stage 6 is not built yet. The pipeline checks the [auto-ranging circuit](autorange-design.md) without hardware. GitHub runs it on every change and shows the result in the pull request, readable on a phone.
 
 ## What it can and cannot prove
 
@@ -83,10 +83,8 @@ A simulator that always passes is worthless, so each run also checks that:
 | 2 | **Automatic checks** of what exists: schematic, PCB, layout, range logic, current simulations | done |
 | 3 | **Circuit:** simulation generated from the schematic; wake-up, stability, power, tolerances | done |
 | 4 | **Noise and accuracy:** all sources together, supply ripple included | done; decisions below |
-| 5 | **Program in the loop:** the final firmware controls the simulated circuit | F1 and F2 pass; the bench steps that need no PPK2 or oscilloscope are rehearsed |
+| 5 | **Program in the loop:** the final firmware controls the simulated circuit | done, see [results](#results-of-stage-5) |
 | 6 | **Report** with one table and a few graphs in the pull request | readable on a phone |
-
-**The final firmware uses Zephyr.** A [first version](../firmware/README.md) only reads and streams samples. It meets F2 on the emulated RP2040: none of 119,056 samples lost in 10 s, with 21 % of the processor in use.
 
 ### Results of stages 1 and 2
 
@@ -101,9 +99,9 @@ A simulator that always passes is worthless, so each run also checks that:
 The work also led to three corrections:
 
 - **The emulator ran the programmable I/O on a separate clock.** Both now advance together. Without this, reaction times were meaningless.
-- **The bench program skips up to one conversion in six,** because MicroPython is slow. Averages stay correct, because the program measures the elapsed time. The final firmware must not skip any.
+- **The bench program skips up to one conversion in six,** because MicroPython is slow. Averages stay correct, because the program measures the elapsed time. The final firmware skips none.
 - **The INA228 datasheet contradicts itself** on when the "conversion ready" flag clears. The bench program now sets the ALATCH bit, which works in both cases.
-- **Zephyr showed three more differences between the emulator and a real RP2040,** in the system timer, USB and I2C. They are corrected in `sim/emulator/repl.mjs`.
+- **The final firmware showed more differences between the emulator and a real RP2040,** in the system timer, USB, I2C, programmable I/O and flash memory. They are corrected in `sim/emulator/repl.mjs`.
 
 ### Results of stages 3 and 4
 
@@ -138,6 +136,24 @@ What follows from this:
 - **An input filter is not worth adding.** Ripple hurts below 3 kHz, where even a 10 µH inductor changes nothing. Above 10 kHz, where switching supplies ripple most, the circuit already copes.
 - **A battery is the cleanest source. The DPS-150 looks good enough for averages:** [Elektor measured](https://www.elektormagazine.com/review/fnirsi-dps-150-portable-power-supply) about 2.3 mV peak to peak at 5 V and 2.5 A. Its behaviour at sleep currents is not known and must be measured.
 - **Single samples in sleep still show ripple:** about 8 µA for every millivolt at 1 kHz.
+
+### Results of stage 5
+
+The [final firmware](../firmware/README.md), written with Zephyr, controls the simulated circuit on an emulated RP2040. F1 and F2 pass: Q1 follows the comparator within 0.02 µs, and none of 119,043 samples is lost in 10 s. All figures are in its [test results](../firmware/README.md#test-results).
+
+The range logic is also compiled for the PC and tested with the random devices of stage 4:
+
+| ID | Result | Limit | |
+|---|---|---|---|
+| A1, averages, calibrated | 25 % of the allowed error | 100 % | pass |
+| A1, averages, not calibrated | 65 %; worst device 94 % | 100 % | pass |
+| A2, 1 ms phases, default mode | 5 %; 7 % with 20 µF in the target | 15 % | pass |
+| A2, same, 100 µF in the target | 16 % | 15 % | **just misses** |
+| T3, range changes under steady load | none | none | pass |
+
+- **By default, automatic ranges now stop at medium,** because of the A2 results above. The fine range is an option.
+- **Phases need exact boundaries.** At first, sleep between bursts of 280 mA read 24 µA instead of 8 µA: the sample at the end of each burst was counted as sleep. Splitting that sample at the moment the logic input changes gives 8.1 µA. PC software must do the same.
+- **Zero, calibration, range limits and averages are rehearsed** with a deliberately inaccurate device: 4.5 % error before calibration, below 0.1 % after.
 - **Range L should be an option, not the default.** It is needed only to see fine detail in sleep.
 - **The fuse has little margin at 2 A when hot.** It appears to hold only about 2.1 A at 50 °C; the current datasheet must confirm this.
 

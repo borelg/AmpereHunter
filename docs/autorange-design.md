@@ -71,7 +71,7 @@ The limits of L and M are for a 3.3 V supply. They scale with the supply voltage
 
 That is 20 parts beside the RP2040-Zero, the most the requirements allow. The [PCB](../hardware/pcb/README.md) has 25, because it uses the bare sensor chip and adds noise filters.
 
-**Pins:** GP26 SDA, GP27 SCL, GP28 ALERT, GP29 comparator, GP15 Q1, GP14 Q2, GP0 to GP7 logic. The rest are free. GP28 is wired for the final firmware; the bench program does not use it.
+**Pins:** GP26 SDA, GP27 SCL, GP28 ALERT, GP29 comparator, GP15 Q1, GP14 Q2, GP0 to GP7 logic. The rest are free. GP28 is for the [final firmware](../firmware/README.md); the bench program does not use it.
 
 ### Rules for wiring
 
@@ -145,7 +145,7 @@ The bench test answers three questions before a PCB is ordered: is the noise as 
 2. Copy [`bench/autorange_bench.py`](../bench/autorange_bench.py) to it, for example with Thonny.
 3. In the REPL, type `from autorange_bench import *`.
 
-It reads about 1,600 samples per second and skips up to one conversion in six, because MicroPython is slow (measured on an emulated RP2040). Averages stay correct, because the program measures the elapsed time. The final firmware will use 10 kSPS or more. The slower setting averages longer, so expect less than half the noise listed under [Goal](#goal). The gap around a range change is also longer, about 1 to 2 ms.
+It reads about 1,600 samples per second and skips up to one conversion in six, because MicroPython is slow (measured on an emulated RP2040). Averages stay correct, because the program measures the elapsed time. The [final firmware](../firmware/README.md) reads all of about 11,900 per second. The slower setting averages longer, so expect less than half the noise listed under [Goal](#goal). The gap around a range change is also longer, about 1 to 2 ms.
 
 The range logic is tested on a PC, and the whole program on an emulated RP2040 (see the [simulation pipeline](simulation-plan.md)). **It has not run on real hardware yet.**
 
@@ -180,7 +180,7 @@ supply → J1 VIN, this circuit, J1 VOUT → PPK2 VIN (ampere meter mode) → PP
 
 1. Join all grounds.
 2. Let the target set a pin high while it is awake. Connect it to GP0 through 1 kΩ and to a PPK2 logic input.
-3. Run `measure(60)`. It prints separate averages for GP0 low and high.
+3. Run `measure(60)`. It prints separate averages for GP0 low and high. **The sleep average reads too high if the target wakes up often:** the program assigns a sample of about 0.6 ms as a whole, so up to 0.6 ms of radio current can count as sleep. Let the target sleep for at least 30 s at a time, or compare the overall average.
 4. Compare them with the PPK2's averages over the same phases.
 
 If the two disagree by more than the PPK2's stated tolerance, trust neither until a resistor load shows which one is wrong.
@@ -199,4 +199,4 @@ If the two disagree by more than the PPK2's stated tolerance, trust neither unti
 - The FDS4465 and the DMP2035U at 1.8 V. The DMP2035U figures come from a distributor's page, not from the manufacturer's table.
 - The TLV7021's maximum supply: 5.5 V or 6.5 V, depending on the source. Stay at 5 V or below.
 - Availability in Italy of Q1, Q2 and U2. Not checked.
-- The range logic at full speed, in the final firmware.
+- The final firmware on real hardware, above all the sensor's ready signal (GP28).

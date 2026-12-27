@@ -17,7 +17,7 @@ export function start(options) {
 export const rows = [];
 
 after(() => {
-  const table = ['| Emulated bench program | Result | Limit |', '|---|---|---|', ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');
+  const table = ['| On an emulated RP2040 | Result | Limit |', '|---|---|---|', ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');
   if (rows.length) {
     console.log(table);
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n\n`);

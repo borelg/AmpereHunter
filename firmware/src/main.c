@@ -1,86 +1,62 @@
 /*
- * Speed test: reads every INA228 conversion (84 us) and streams them over USB.
- *
- * Each sample is a little-endian 32-bit word: a 12-bit counter above the 20-bit shunt reading.
- * Send any character to start.
+ * Ampere Hunter: commands and data over USB. README.md describes both.
  */
-#include <hardware/structs/i2c.h>
-#include <zephyr/device.h>
-#include <zephyr/drivers/gpio.h>
-#include <zephyr/drivers/i2c.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+#include <zephyr/drivers/flash.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/kernel.h>
-#include <zephyr/sys/byteorder.h>
-#include <zephyr/sys/ring_buffer.h>
+#include <zephyr/storage/flash_map.h>
+#include <zephyr/sys/crc.h>
 
-#define REG_ADC_CONFIG 0x01
-#define REG_VSHUNT     0x04
-#define REG_DIAG_ALRT  0x0b
+#include "capture.h"
 
-#define ADC_SHUNT_84US 0xA040		/* shunt only, continuous */
-#define ALERT_ON_READY 0x4000
+#define VERSION "0.2.0"
 
-static const struct i2c_dt_spec sensor = {
-	.bus = DEVICE_DT_GET(DT_NODELABEL(i2c1)),
-	.addr = DT_REG_ADDR(DT_NODELABEL(ina228)),
-};
-static const struct gpio_dt_spec alert = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), alert_gpios);
 static const struct device *const usb = DEVICE_DT_GET(DT_NODELABEL(usb_serial));
+static const char *const names[RANGES] = {"high", "medium", "fine"};
 
-RING_BUF_DECLARE(samples, 16384);	/* 0.3 s, for a PC that pauses */
-K_SEM_DEFINE(start, 0, 1);
+RING_BUF_DECLARE(output, 131072);	/* 0.8 s of samples, for a PC that pauses */
 
-/*
- * A conversion is ready. Collect the previous one, which arrived long ago, and request this one.
- * Zephyr's I2C driver needs about 84 us of processor time for the same work, so it only sets up the bus.
- * The sensor remembers its register, so a reading is 4 bytes, or 38 us at 1 MHz.
- */
-static void on_alert(const struct device *port, struct gpio_callback *callback, gpio_port_pins_t pins)
-{
-	static uint32_t count, first = 1;
-	i2c_hw_t *bus = i2c1_hw;
+struct line {
+	char text[64];
+};
+K_MSGQ_DEFINE(lines, sizeof(struct line), 4, 1);
 
-	if (bus->rxflr == 3) {
-		uint32_t raw = (bus->data_cmd & 0xff) << 12;
+static struct calibration cal;
+static enum range lowest = MEDIUM;	/* the fine range hides short pulses: only on request */
+static bool locked, sensor_found, streaming;
 
-		raw |= (bus->data_cmd & 0xff) << 4;
-		raw |= (bus->data_cmd & 0xff) >> 4;
-
-		uint32_t word = sys_cpu_to_le32(count << 20 | raw);
-
-		ring_buf_put(&samples, (uint8_t *)&word, sizeof(word));
-	} else if (!first) {		/* bus error: the gap in the counter shows it */
-		while (bus->rxflr) {
-			(void)bus->data_cmd;
-		}
-		(void)bus->clr_tx_abrt;
-	}
-	count += !first;
-	first = 0;
-	bus->data_cmd = I2C_IC_DATA_CMD_CMD_BITS;
-	bus->data_cmd = I2C_IC_DATA_CMD_CMD_BITS;
-	bus->data_cmd = I2C_IC_DATA_CMD_CMD_BITS | I2C_IC_DATA_CMD_STOP_BITS;
-	if (count % 16 == 0) {		/* one full USB packet */
-		uart_irq_tx_enable(usb);
-	}
-}
+/* --- USB --- */
 
 static void on_usb(const struct device *dev, void *unused)
 {
+	static struct line line;
+	static size_t length;
+
 	while (uart_irq_update(dev) && uart_irq_is_pending(dev)) {
 		if (uart_irq_rx_ready(dev)) {
-			uint8_t byte;
+			char c;
 
-			while (uart_fifo_read(dev, &byte, 1) == 1) {
-				k_sem_give(&start);
+			while (uart_fifo_read(dev, (uint8_t *)&c, 1) == 1) {
+				if (c != '\r' && c != '\n') {
+					if (length < sizeof(line.text) - 1) {
+						line.text[length++] = c;
+					}
+				} else if (length) {
+					line.text[length] = 0;
+					length = 0;
+					k_msgq_put(&lines, &line, K_NO_WAIT);
+				}
 			}
 		}
 		if (uart_irq_tx_ready(dev)) {
 			uint8_t *data;
-			uint32_t size = ring_buf_get_claim(&samples, &data, 1024);
+			uint32_t size = ring_buf_get_claim(&output, &data, 1024);
 			int sent = size ? uart_fifo_fill(dev, data, size) : 0;
 
-			ring_buf_get_finish(&samples, MAX(sent, 0));
+			ring_buf_get_finish(&output, MAX(sent, 0));
 			if (size == 0) {
 				uart_irq_tx_disable(dev);
 			}
@@ -88,32 +64,295 @@ static void on_usb(const struct device *dev, void *unused)
 	}
 }
 
-static int write_register(uint8_t reg, uint16_t value)
+static void send_output(void)
 {
-	uint8_t bytes[] = {reg, value >> 8, value & 0xff};
+	uart_irq_tx_enable(usb);
+}
 
-	return i2c_write_dt(&sensor, bytes, sizeof(bytes));
+static void reply(const char *format, ...)
+{
+	static char text[400];
+	va_list arguments;
+
+	va_start(arguments, format);
+	int size = MIN(vsnprintk(text, sizeof(text), format, arguments), sizeof(text) - 1);
+
+	va_end(arguments);
+	for (int i = 0; i < 100 && ring_buf_space_get(&output) < size; i++) {
+		k_msleep(10);
+	}
+	ring_buf_put(&output, text, size);
+	send_output();
+}
+
+static void fail(const char *why)
+{
+	reply("{\"ok\":false,\"error\":\"%s\"}\n", why);
+}
+
+/* --- Calibration --- */
+
+struct saved {
+	struct calibration cal;
+	uint32_t crc;
+	uint8_t padding[256 - sizeof(struct calibration) - 4];	/* one flash page */
+};
+
+static uint32_t checksum(const struct calibration *c)
+{
+	return crc32_ieee((const uint8_t *)c, sizeof(*c));
+}
+
+static bool load(void)
+{
+	static struct saved saved;
+	const struct flash_area *area;
+
+	if (flash_area_open(PARTITION_ID(calibration_partition), &area) == 0 &&
+	    flash_area_read(area, 0, &saved, sizeof(saved)) == 0 && saved.crc == checksum(&saved.cal)) {
+		cal = saved.cal;
+		return true;
+	}
+	cal = nominal;
+	return false;
+}
+
+static bool save(const struct calibration *c)
+{
+	static struct saved saved;
+	const struct flash_area *area;
+
+	saved.cal = *c;
+	saved.crc = checksum(c);
+	return flash_area_open(PARTITION_ID(calibration_partition), &area) == 0 &&
+	       flash_area_erase(area, 0, area->fa_size) == 0 &&
+	       flash_area_write(area, 0, &saved, sizeof(saved)) == 0 && load();
+}
+
+/* Average shunt voltage in pV with the range fixed. Replies and returns false if that fails. */
+static bool average(enum range range, int seconds, int64_t *pv)
+{
+	int32_t supply = capture_supply();
+
+	if (supply < 0 || capture_start(&nominal, supply, range, true, NULL, NULL)) {
+		fail("the sensor does not answer");
+		return false;
+	}
+	k_msleep(1000);					/* C1 settles */
+	capture_totals();
+	k_msleep(seconds * 1000);
+
+	struct totals t = capture_totals();
+	bool stayed = capture_range() == range;
+
+	capture_stop();
+	if (!stayed) {
+		fail("the current is too high for this range");
+	} else if (t.count == 0) {
+		fail("no usable readings: overload, or the sensor's ready signal (GP28) is missing");
+	} else {
+		*pv = t.sum * 312500 / t.count;
+		return true;
+	}
+	return false;
+}
+
+static void zero(int seconds)
+{
+	struct calibration c = cal;
+	int64_t high, fine;
+
+	if (!average(HIGH, seconds, &high) || !average(FINE, seconds, &fine)) {
+		return;
+	}
+
+	int64_t leak = (fine - high) * 1000000 / c.ohms[FINE];
+
+	if (llabs(high) > 20000000 || llabs(leak) > 2000000) {	/* 20 uV, 2 uA: far beyond any good build */
+		fail("current is flowing: unplug the target, but keep the supply connected");
+		return;
+	}
+	c.offset = high;
+	c.leak = leak;
+	if (!save(&c)) {
+		fail("could not save");
+		return;
+	}
+	reply("{\"ok\":true,\"offset_pv\":%d,\"leak_pa\":%d}\n", cal.offset, cal.leak);
+}
+
+static void calibrate(enum range range, int64_t na, int seconds)
+{
+	struct calibration c = cal;
+	int64_t pv;
+
+	if (!average(range, seconds, &pv)) {
+		return;
+	}
+
+	int64_t uohm = (pv - c.offset) * 1000000 / (na * 1000 + c.leak);
+
+	if (llabs(uohm - nominal.ohms[range]) > nominal.ohms[range] / 4) {
+		fail("more than 25 % from the expected resistance: check the current, its unit (nA) and the wiring");
+		return;
+	}
+	c.ohms[range] = uohm;
+	if (!save(&c)) {
+		fail("could not save");
+		return;
+	}
+	reply("{\"ok\":true,\"range\":\"%s\",\"uohm\":%d}\n", names[range], cal.ohms[range]);
+}
+
+/* --- Commands --- */
+
+static void info(int32_t supply)
+{
+	bool calibrated = load();
+
+	/* Until a wake-up is noticed, C1 feeds the target: 8.5 uF at 1/101 of the supply */
+	reply("{\"ok\":true,\"firmware\":\"" VERSION "\",\"supply_uv\":%d,\"range\":\"%s\",\"lowest\":\"%s\","
+	      "\"calibrated\":%s,\"uohm\":[%d,%d,%d],\"offset_pv\":%d,\"leak_pa\":%d,\"wake_charge_pc\":%d,"
+	      "\"lsb_pv\":312500,\"logic_us\":10}\n",
+	      supply, locked ? names[lowest] : "auto", names[lowest], calibrated ? "true" : "false",
+	      cal.ohms[HIGH], cal.ohms[MEDIUM], cal.ohms[FINE], cal.offset, cal.leak,
+	      (int32_t)(supply * 85LL / 1010));
+}
+
+static void start(void)
+{
+	int32_t supply = capture_supply();
+
+	if (supply < 0) {
+		fail("the sensor does not answer");
+		return;
+	}
+	info(supply);
+	streaming = true;
+	if (capture_start(&cal, supply, lowest, locked, &output, send_output)) {
+		streaming = false;
+		capture_stop();
+		fail("the sensor does not answer");
+	}
+}
+
+static uint32_t stop(void)
+{
+	uint32_t lost = streaming ? capture_stop() : 0;
+
+	streaming = false;
+	return lost;
+}
+
+static int find_range(const char *name)
+{
+	for (int i = 0; name && i < RANGES; i++) {
+		if (strcmp(name, names[i]) == 0) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+/* A whole number between the limits, or -1. `missing`: used if the word is absent. */
+static int64_t number(const char *word, int64_t smallest, int64_t largest, int64_t missing)
+{
+	char *end;
+
+	if (!word) {
+		return missing;
+	}
+
+	int64_t value = strtoll(word, &end, 0);
+
+	return *end || value < smallest || value > largest ? -1 : value;
+}
+
+static void run(char *text)
+{
+	char *rest, *words[4] = {0};
+	uint32_t lost = stop();				/* any command ends a stream */
+
+	for (int i = 0; i < 4; i++) {
+		words[i] = strtok_r(i ? NULL : text, " ", &rest);
+	}
+	if (!words[0]) {
+		return;
+	}
+	if (!sensor_found) {
+		sensor_found = capture_init_sensor() == 0;	/* it may have been connected since */
+	}
+
+	int range = find_range(words[1]);
+
+	if (strcmp(words[0], "stop") == 0) {
+		reply("{\"ok\":true,\"lost_frames\":%u}\n", lost);
+	} else if (strcmp(words[0], "range") == 0 && range >= 0) {
+		locked = true;
+		lowest = range;
+		reply("{\"ok\":true}\n");
+	} else if (strcmp(words[0], "range") == 0 && words[1] && strcmp(words[1], "auto") == 0 &&
+		   (!words[2] || find_range(words[2]) == FINE)) {
+		locked = false;
+		lowest = words[2] ? FINE : MEDIUM;
+		reply("{\"ok\":true}\n");
+	} else if (strcmp(words[0], "inputs") == 0 && number(words[1], 0, 255, -1) >= 0) {
+		capture_inputs(number(words[1], 0, 255, -1));
+		reply("{\"ok\":true}\n");
+	} else if (strcmp(words[0], "cal") == 0 && words[1] && strcmp(words[1], "reset") == 0) {
+		if (save(&nominal)) {
+			reply("{\"ok\":true}\n");
+		} else {
+			fail("could not save");
+		}
+	} else if (!sensor_found) {
+		fail("no INA228 found: check its supply, SDA (GP26) and SCL (GP27)");
+	} else if (strcmp(words[0], "info") == 0) {
+		int32_t supply = capture_supply();
+
+		if (supply < 0) {
+			fail("the sensor does not answer");
+		} else {
+			info(supply);
+		}
+	} else if (strcmp(words[0], "start") == 0) {
+		start();
+	} else if (strcmp(words[0], "zero") == 0 && number(words[1], 1, 60, 10) > 0) {
+		zero(number(words[1], 1, 60, 10));
+	} else if (strcmp(words[0], "cal") == 0 && range >= 0 && number(words[2], 1, 3000000000LL, -1) > 0 &&
+		   number(words[3], 1, 60, 10) > 0) {
+		calibrate(range, number(words[2], 1, 3000000000LL, -1), number(words[3], 1, 60, 10));
+	} else {
+		fail("unknown command: see firmware/README.md");
+	}
 }
 
 int main(void)
 {
-	static struct gpio_callback callback;
-	const uint8_t reg = REG_VSHUNT;
+	struct line line;
+	uint32_t before = 0, terminal = 0;
 
+	capture_init();
+	load();
 	uart_irq_callback_set(usb, on_usb);
 	uart_irq_rx_enable(usb);
-	k_sem_take(&start, K_FOREVER);
 
-	write_register(REG_DIAG_ALRT, ALERT_ON_READY);
-	write_register(REG_ADC_CONFIG, ADC_SHUNT_84US);
-	i2c_write_dt(&sensor, &reg, 1);	/* the sensor remembers this register for all later reads */
+	while (true) {
+		if (k_msgq_get(&lines, &line, streaming ? K_MSEC(100) : K_FOREVER) == 0) {
+			before = 0;
+			run(line.text);
+			continue;
+		}
 
-	/* From here on, on_alert() owns the bus. */
-	i2c1_hw->intr_mask = 0;
-	i2c1_hw->enable = 1;
-	gpio_pin_configure_dt(&alert, GPIO_INPUT | GPIO_PULL_UP);
-	gpio_init_callback(&callback, on_alert, BIT(alert.pin));
-	gpio_add_callback(alert.port, &callback);
-	gpio_pin_interrupt_configure_dt(&alert, GPIO_INT_EDGE_TO_ACTIVE);
-	return 0;
+		uint32_t now = capture_conversions(), was = terminal;
+
+		uart_line_ctrl_get(usb, UART_LINE_CTRL_DTR, &terminal);
+		if (was && !terminal) {				/* the program on the PC has gone */
+			stop();
+		} else if (now == before) {
+			stop();
+			fail("the sensor stopped: check its wiring, including the ready signal (GP28)");
+		}
+		before = now;
+	}
 }

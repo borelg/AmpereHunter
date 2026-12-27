@@ -35,7 +35,34 @@
 	};
 };
 
-&adc { status = "disabled"; };       /* it claims the sensor's pins */
+/* These would claim pins of the shield */
+&adc { status = "disabled"; };
+&uart0 { status = "disabled"; };
+&i2c0 { status = "disabled"; };
+&spi0 { status = "disabled"; };
+&pio0 { status = "disabled"; };
+
+capture_pio: &pio1 { status = "okay"; };
+&dma { status = "okay"; };
+
+/* The sensor goes before USB, so that its readings get exact times */
+&gpio0_map { interrupts = <13 1>; };
+
+/* The last 4 kB of flash memory keep the calibration, also when the firmware is replaced */
+/delete-node/ &code_partition;
+&flash0 {
+	partitions {
+		code_partition: partition@100 {
+			label = "code-partition";
+			reg = <0x100 (DT_SIZE_M(2) - DT_SIZE_K(4) - 0x100)>;
+			read-only;
+		};
+		calibration_partition: partition@1ff000 {
+			label = "calibration";
+			reg = <0x1ff000 DT_SIZE_K(4)>;
+		};
+	};
+};
 
 &zephyr_udc0 {
 	usb_serial: usb_serial {

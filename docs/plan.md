@@ -177,7 +177,7 @@ The module's own shunt must be disconnected, because this circuit uses its own r
 
 ## Software
 
-- **Firmware:** reads the sensor continuously over I2C and samples the logic inputs with the RP2040's programmable I/O. One clock timestamps both. Pull-down resistors are enabled only on unused inputs, because on a used input they would draw current from the target.
+- **[Firmware](../firmware/README.md):** written with Zephyr, tested on an emulated RP2040. It reads the sensor continuously over I2C and samples the logic inputs with the RP2040's programmable I/O. One clock timestamps both. Pull-down resistors can be enabled on unused inputs only, because on a used input they would draw current from the target.
 - **Transport:** the board's own USB port. Current and logic data together need about 1.5 Mbit/s, below the 12 Mbit/s bus speed.
 - **PC software:** documented protocol, Python library, command-line tool, phase reports and a simple live plot.
 - **Calibration:** zero offset plus one known current per range, checked with a basic multimeter (B3).
