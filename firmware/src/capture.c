@@ -28,14 +28,6 @@
 #define PIN_COMPARATOR 29
 #define PIN_OUTPUT     8		/* and the next three */
 
-/*
- * One frame covers 2.56 ms: 256 readings of the eight logic inputs, and the 30 or so current samples that
- * ended in that time. See README.md for the format.
- */
-#define LOGIC_US    10
-#define FRAME_LOGIC 256
-#define FRAME_US    (FRAME_LOGIC * LOGIC_US)
-#define MAX_SAMPLES 40
 #define LOGIC_RING  8192		/* 82 ms, a power of two */
 
 static const struct i2c_dt_spec sensor = {
@@ -58,10 +50,7 @@ static bool armed;			/* the comparator may turn Q1 on */
 
 static struct ring_buf *output;
 static void (*on_frame)(void);
-static struct header {
-	uint8_t magic[2], type, count;
-	uint32_t number;
-} header = {.magic = {'A', 'H'}};
+static struct header header = {.magic = {'A', 'H'}};
 static uint32_t samples[MAX_SAMPLES];
 static uint32_t frame_start, lost;
 
@@ -198,13 +187,11 @@ void capture_output(int i, enum output_state state)
 	}
 
 	/* An event: the number is the logic reading at which it happened, the count holds all four states */
-	struct header event = {.magic = {'A', 'H'}, .type = 2, .number = header.number * FRAME_LOGIC +
+	struct header event = {.magic = {'A', 'H'}, .type = 2, .count = frame_outputs(outputs),
+			       .number = header.number * FRAME_LOGIC +
 			       (timer_hw->timerawl - frame_start) / LOGIC_US};
 	bool sent = false;
 
-	for (int k = 0; k < OUTPUTS; k++) {
-		event.count |= outputs[k] << 2 * k;
-	}
 	for (int tries = 0; !sent && recording && tries < 100; tries++) {	/* a full buffer empties within 1 s */
 		sent = ring_buf_space_get(output) >= sizeof(event);
 		if (sent) {
@@ -287,8 +274,7 @@ static void on_alert(const struct device *port, struct gpio_callback *callback, 
 				totals.count++;
 			}
 		} else if (header.count < MAX_SAMPLES) {
-			samples[header.count++] = previous_end << 24 | previous.status << 22 |
-						  previous.range << 20 | (raw & 0xfffff);
+			samples[header.count++] = frame_sample(raw, previous, previous_end);
 		}
 	}
 	bus->data_cmd = I2C_IC_DATA_CMD_CMD_BITS;
@@ -302,7 +288,7 @@ static void on_alert(const struct device *port, struct gpio_callback *callback, 
 		while (now - frame_start >= FRAME_US) {
 			send_frame();
 		}
-		previous_end = (now - frame_start) * 6554 >> 16;	/* divided by LOGIC_US */
+		previous_end = frame_position(now - frame_start);
 	}
 	previous = current;
 }

@@ -49,7 +49,7 @@ test('calibration refuses wrong conditions and keeps the old values', () => {
 test('commands: bad input is refused, and any command ends a stream', () => {
   const device = new Device({ load: 1e-3 });
   for (const text of ['hello', 'range', 'range ultra', 'range auto coarse', 'inputs', 'inputs 256', 'inputs x', 'zero 0', 'zero 1000',
-    'cal', 'cal fine', 'cal fine -5', 'cal fine 1.5', 'x'.repeat(300)]) {
+    'cal', 'cal fine', 'cal fine -5', 'cal fine 1.5', 'cal fine 0x', 'x'.repeat(300)]) {
     assert.equal(device.ask(text).ok, false, text);
   }
   assert.ok(device.ask('stop').ok);

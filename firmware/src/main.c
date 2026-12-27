@@ -10,18 +10,16 @@
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/crc.h>
 
+#include "calibration.h"
 #include "capture.h"
+#include "commands.h"
 
-#define VERSION "0.3.0"
+#define VERSION "0.3.1"
 
 static const struct device *const usb = DEVICE_DT_GET(DT_NODELABEL(usb_serial));
-static const char *const names[RANGES] = {"high", "medium", "fine"};
 
 RING_BUF_DECLARE(output, 131072);	/* 0.8 s of samples, for a PC that pauses */
 
-struct line {
-	char text[64];
-};
 K_MSGQ_DEFINE(lines, sizeof(struct line), 4, 1);
 
 static struct calibration cal;
@@ -33,20 +31,13 @@ static bool locked, sensor_found, streaming;
 static void on_usb(const struct device *dev, void *unused)
 {
 	static struct line line;
-	static size_t length;
 
 	while (uart_irq_update(dev) && uart_irq_is_pending(dev)) {
 		if (uart_irq_rx_ready(dev)) {
 			char c;
 
 			while (uart_fifo_read(dev, (uint8_t *)&c, 1) == 1) {
-				if (c != '\r' && c != '\n') {
-					if (length < sizeof(line.text) - 1) {
-						line.text[length++] = c;
-					}
-				} else if (length) {
-					line.text[length] = 0;
-					length = 0;
+				if (line_add(&line, c)) {
 					k_msgq_put(&lines, &line, K_NO_WAIT);
 				}
 			}
@@ -109,7 +100,8 @@ static bool load(void)
 	const struct flash_area *area;
 
 	if (flash_area_open(PARTITION_ID(calibration_partition), &area) == 0 &&
-	    flash_area_read(area, 0, &saved, sizeof(saved)) == 0 && saved.crc == checksum(&saved.cal)) {
+	    flash_area_read(area, 0, &saved, sizeof(saved)) == 0 && saved.crc == checksum(&saved.cal) &&
+	    calibration_plausible(&saved.cal)) {
 		cal = saved.cal;
 		return true;
 	}
@@ -151,7 +143,7 @@ static bool average(enum range range, int seconds, int64_t *pv)
 	} else if (t.count == 0) {
 		fail("no usable readings: overload, or the sensor's ready signal (GP28) is missing");
 	} else {
-		*pv = t.sum * 312500 / t.count;
+		*pv = calibration_average(t.sum, t.count);
 		return true;
 	}
 	return false;
@@ -166,14 +158,10 @@ static void zero(int seconds)
 		return;
 	}
 
-	int64_t leak = (fine - high) * 1000000 / c.ohms[FINE];
-
-	if (llabs(high) > 20000000 || llabs(leak) > 2000000) {	/* 20 uV, 2 uA: far beyond any good build */
+	if (!calibration_zero(&c, high, fine)) {
 		fail("current is flowing: unplug the target, but keep the supply connected");
 		return;
 	}
-	c.offset = high;
-	c.leak = leak;
 	if (!save(&c)) {
 		fail("could not save");
 		return;
@@ -190,25 +178,21 @@ static void calibrate(enum range range, int64_t na, int seconds)
 		return;
 	}
 
-	int64_t uohm = (pv - c.offset) * 1000000 / (na * 1000 + c.leak);
-
-	if (llabs(uohm - nominal.ohms[range]) > nominal.ohms[range] / 4) {
+	if (!calibration_resistance(&c, range, pv, na)) {
 		fail("more than 25 % from the expected resistance: check the current, its unit (nA) and the wiring");
 		return;
 	}
-	c.ohms[range] = uohm;
 	if (!save(&c)) {
 		fail("could not save");
 		return;
 	}
-	reply("{\"ok\":true,\"range\":\"%s\",\"uohm\":%d}\n", names[range], cal.ohms[range]);
+	reply("{\"ok\":true,\"range\":\"%s\",\"uohm\":%d}\n", range_names[range], cal.ohms[range]);
 }
 
 /* --- Digital outputs --- */
 
 #define LOWEST_FOR_HIGH 3000000		/* uV. Below, 3.3 V would feed the target through its input */
 
-static const char *const states[] = {"off", "low", "high"};
 static int32_t supply_at_start;
 static enum output_state after_pulse[OUTPUTS];
 static struct k_work_delayable pulse[OUTPUTS];
@@ -253,11 +237,11 @@ static void info(int32_t supply)
 	reply("{\"ok\":true,\"firmware\":\"" VERSION "\",\"supply_uv\":%d,\"range\":\"%s\",\"lowest\":\"%s\","
 	      "\"calibrated\":%s,\"uohm\":[%d,%d,%d],\"offset_pv\":%d,\"leak_pa\":%d,\"wake_charge_pc\":%d,"
 	      "\"lsb_pv\":312500,\"logic_us\":10,\"outputs\":[\"%s\",\"%s\",\"%s\",\"%s\"]}\n",
-	      supply, locked ? names[lowest] : "auto", names[lowest], calibrated ? "true" : "false",
+	      supply, locked ? range_names[lowest] : "auto", range_names[lowest], calibrated ? "true" : "false",
 	      cal.ohms[HIGH], cal.ohms[MEDIUM], cal.ohms[FINE], cal.offset, cal.leak,
 	      (int32_t)(supply * 75LL / 1010),
-	      states[capture_output_state(0)], states[capture_output_state(1)],
-	      states[capture_output_state(2)], states[capture_output_state(3)]);
+	      state_names[capture_output_state(0)], state_names[capture_output_state(1)],
+	      state_names[capture_output_state(2)], state_names[capture_output_state(3)]);
 }
 
 static void start(void)
@@ -286,73 +270,36 @@ static uint32_t stop(void)
 	return lost;
 }
 
-static int find_range(const char *name)
+/* Returns NULL or what is wrong */
+static const char *run_output(const struct command *c)
 {
-	for (int i = 0; name && i < RANGES; i++) {
-		if (strcmp(name, names[i]) == 0) {
-			return i;
-		}
+	if (c->action == WRONG_OUTPUT) {
+		return "use: output <0 to 3> <off, low or high> [1 to 60000 ms], or: output off";
 	}
-	return -1;
-}
-
-/* A whole number between the limits, or -1. `missing`: used if the word is absent. */
-static int64_t number(const char *word, int64_t smallest, int64_t largest, int64_t missing)
-{
-	char *end;
-
-	if (!word) {
-		return missing;
-	}
-
-	int64_t value = strtoll(word, &end, 0);
-
-	return *end || value < smallest || value > largest ? -1 : value;
-}
-
-/* "output 0 low 50", "output off". Returns NULL or what is wrong */
-static const char *run_output(char **words)
-{
-	int64_t i = number(words[1], 0, OUTPUTS - 1, -1), ms = number(words[3], 1, 60000, 0);
-	int state = -1;
-
-	if (words[1] && strcmp(words[1], "off") == 0 && !words[2]) {
+	if (c->action == OUTPUTS_OFF) {
 		outputs_off();
 		return NULL;
 	}
-	for (int k = 0; words[2] && k < ARRAY_SIZE(states); k++) {
-		if (strcmp(words[2], states[k]) == 0) {
-			state = k;
-		}
-	}
-	if (i < 0 || state < 0 || ms < 0) {
-		return "use: output <0 to 3> <off, low or high> [1 to 60000 ms], or: output off";
-	}
-	if (state == HIGH_LEVEL && (streaming ? supply_at_start : capture_supply()) < LOWEST_FOR_HIGH) {
+	if (c->state == HIGH_LEVEL && (streaming ? supply_at_start : capture_supply()) < LOWEST_FOR_HIGH) {
 		return "high needs a target supply of at least 3 V: use low and off";
 	}
-	set_output(i, state, ms);
+	set_output(c->output, c->state, c->ms);
 	return NULL;
 }
 
-static void run(char *text)
+static void run(const struct command *c)
 {
-	char *rest, *words[4] = {0};
 	const char *wrong = NULL;
-	bool is_output;
+	bool is_output = c->action == OUTPUT || c->action == OUTPUTS_OFF || c->action == WRONG_OUTPUT;
 
-	for (int i = 0; i < 4; i++) {
-		words[i] = strtok_r(i ? NULL : text, " ", &rest);
-	}
-	if (!words[0]) {
+	if (c->action == NOTHING) {
 		return;
 	}
 	if (!sensor_found && !streaming) {
 		sensor_found = capture_init_sensor() == 0;	/* it may have been connected since */
 	}
-	is_output = strcmp(words[0], "output") == 0;
 	if (is_output) {
-		wrong = run_output(words);
+		wrong = run_output(c);
 		if (streaming && !wrong) {
 			return;				/* the stream itself confirms it */
 		}
@@ -360,29 +307,20 @@ static void run(char *text)
 
 	uint32_t lost = stop();				/* any other command ends a stream */
 
-	int range = find_range(words[1]);
-
-	if (is_output) {
-		if (wrong) {
-			fail(wrong);
-		} else {
-			reply("{\"ok\":true}\n");
-		}
-	} else if (strcmp(words[0], "stop") == 0) {
+	if (wrong) {
+		fail(wrong);
+	} else if (is_output) {
+		reply("{\"ok\":true}\n");
+	} else if (c->action == STOP) {
 		reply("{\"ok\":true,\"lost_frames\":%u}\n", lost);
-	} else if (strcmp(words[0], "range") == 0 && range >= 0) {
-		locked = true;
-		lowest = range;
+	} else if (c->action == RANGE) {
+		locked = c->locked;
+		lowest = c->range;
 		reply("{\"ok\":true}\n");
-	} else if (strcmp(words[0], "range") == 0 && words[1] && strcmp(words[1], "auto") == 0 &&
-		   (!words[2] || find_range(words[2]) == FINE)) {
-		locked = false;
-		lowest = words[2] ? FINE : MEDIUM;
+	} else if (c->action == INPUTS) {
+		capture_inputs(c->inputs);
 		reply("{\"ok\":true}\n");
-	} else if (strcmp(words[0], "inputs") == 0 && number(words[1], 0, 255, -1) >= 0) {
-		capture_inputs(number(words[1], 0, 255, -1));
-		reply("{\"ok\":true}\n");
-	} else if (strcmp(words[0], "cal") == 0 && words[1] && strcmp(words[1], "reset") == 0) {
+	} else if (c->action == CAL_RESET) {
 		if (save(&nominal)) {
 			reply("{\"ok\":true}\n");
 		} else {
@@ -390,7 +328,7 @@ static void run(char *text)
 		}
 	} else if (!sensor_found) {
 		fail("no INA228 found: check its supply, SDA (GP26) and SCL (GP27)");
-	} else if (strcmp(words[0], "info") == 0) {
+	} else if (c->action == INFO) {
 		int32_t supply = capture_supply();
 
 		if (supply < 0) {
@@ -398,13 +336,12 @@ static void run(char *text)
 		} else {
 			info(supply);
 		}
-	} else if (strcmp(words[0], "start") == 0) {
+	} else if (c->action == START) {
 		start();
-	} else if (strcmp(words[0], "zero") == 0 && number(words[1], 1, 60, 10) > 0) {
-		zero(number(words[1], 1, 60, 10));
-	} else if (strcmp(words[0], "cal") == 0 && range >= 0 && number(words[2], 1, 3000000000LL, -1) > 0 &&
-		   number(words[3], 1, 60, 10) > 0) {
-		calibrate(range, number(words[2], 1, 3000000000LL, -1), number(words[3], 1, 60, 10));
+	} else if (c->action == ZERO) {
+		zero(c->seconds);
+	} else if (c->action == CAL) {
+		calibrate(c->range, c->na, c->seconds);
 	} else {
 		fail("unknown command: see firmware/README.md");
 	}
@@ -426,7 +363,10 @@ int main(void)
 	while (true) {
 		if (k_msgq_get(&lines, &line, K_MSEC(100)) == 0) {
 			before = 0;
-			run(line.text);
+
+			struct command command = command_read(line.text);
+
+			run(&command);
 			continue;
 		}
 

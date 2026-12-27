@@ -90,6 +90,19 @@ jobs:
           npm ci
           npm test
 
+  proofs:
+    name: Proofs of the firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install CBMC
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends cbmc
+      - name: Claims about the C code, for every possible input
+        run: python3 firmware/proofs/test_proofs.py -v
+
   firmware:
     name: Zephyr firmware
     runs-on: ubuntu-24.04

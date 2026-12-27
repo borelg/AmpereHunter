@@ -194,7 +194,7 @@ The module's own shunt must be disconnected, because this circuit uses its own r
 
 ## Software
 
-- **[Firmware](../firmware/README.md):** written with Zephyr, tested on an emulated RP2040. It reads the sensor continuously over I2C and samples the logic inputs with the RP2040's programmable I/O. One clock timestamps both. Pull-down resistors can be enabled on unused inputs only, because on a used input they would draw current from the target.
+- **[Firmware](../firmware/README.md):** written with Zephyr, tested on an emulated RP2040, with [proofs](../firmware/README.md#proofs) for the parts that do not touch the hardware. It reads the sensor continuously over I2C and samples the logic inputs with the RP2040's programmable I/O. One clock timestamps both. Pull-down resistors can be enabled on unused inputs only, because on a used input they would draw current from the target.
 - **Transport:** the board's own USB port. Current and logic data together need about 1.5 Mbit/s, below the 12 Mbit/s bus speed.
 - **PC software:** [Python library, command line and terminal interface](../python/README.md), done and tested on the emulated device. The [snap](../snap/snapcraft.yaml) is tested in its sandbox, with a [virtual USB device](../sim/usb/virtual_device.py). Publishing on PyPI and in the Snap Store is open.
 - **Calibration:** zero offset plus one known current per range, checked with a basic multimeter (B3).
