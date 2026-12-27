@@ -5,6 +5,7 @@ Limits come from docs/simulation-plan.md. If a test fails, correct the circuit o
 published figure, not the limit.
 """
 import os
+import re
 import sys
 import unittest
 from concurrent.futures import ProcessPoolExecutor
@@ -15,6 +16,7 @@ import autorange_error  # noqa: E402
 
 # range: (test current, noise limit, published 95 % error over 10 ms and 100 ms), in uA
 RANGES = {"L": (8, .10, .02, .004), "M": (5e3, 9, 1.5, .4), "H": (1e6, 160, 28, 7)}
+README = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "README.md")
 RUNS = 60
 ROWS = []
 
@@ -50,6 +52,19 @@ class Published(unittest.TestCase):
         good = row("Device cycle, sleep error", sleep, 1.2 * .05, "µA")
         good &= row("Device cycle, charge error", total, 1.2 * .014, "%")
         self.assertTrue(good, ROWS)
+
+
+class Readme(unittest.TestCase):
+    def test_table_agrees_with_the_calculation(self):
+        with open(README, encoding="utf-8") as file:
+            rows = re.findall(r"^\| (Fine|Medium|High), .*?\| ([\d.]+) µA \| ([\d.]+) µA \| ([\d.]+) µA", file.read(), re.M)
+        self.assertEqual([r[0] for r in rows], ["Fine", "Medium", "High"])
+        for (_, *shown), name in zip(rows, "LMH"):
+            step, noise, error = map(float, shown)
+            ohms = autorange_error.NOMINAL[name]
+            self.assertAlmostEqual(step / (autorange_error.LSB / ohms * 1e6), 1, delta=.1)
+            self.assertAlmostEqual(noise / (autorange_error.NOISE / ohms * 1e6), 1, delta=.1)
+            self.assertEqual(error, RANGES[name][3])
 
 
 class FaultsAreCaught(unittest.TestCase):

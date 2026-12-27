@@ -9,6 +9,27 @@ An open-source current profiler with USB-C for devices of 1.8 to 5 V. It measure
 
 **Status:** tested in simulation only. Nobody has built it yet, and the pictures are renderings.
 
+## Expected performance
+
+Calculated and simulated, not yet measured on hardware.
+
+| | |
+|---|---|
+| Current samples | about 11,900 per second |
+| Digital inputs | 8, read 100,000 times per second |
+| Maximum current | 2 A, peaks to about 2.5 A |
+
+| Range | Smallest step | Noise of one sample | Error of a 100 ms average |
+|---|---|---|---|
+| Fine, up to about 0.3 mA | 0.003 µA | 0.08 µA | 0.004 µA |
+| Medium, up to about 30 mA | 0.3 µA | 7 µA | 0.4 µA |
+| High, up to 2 A | 5 µA | 140 µA | 7 µA |
+
+- Noise is an RMS value. The error is not exceeded in 95 % of simulated runs. Calibration error, leakage and supply ripple come on top.
+- The range changes automatically between high and medium. For sleep currents, switch on the fine range as well.
+
+[How these figures are calculated](docs/plan.md#expected-performance)
+
 ## Build it
 
 **[Open the interactive build guide](https://borelg.github.io/AmpereHunter/)**. It covers both versions, from the parts to the first measurement:
