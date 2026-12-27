@@ -1,6 +1,6 @@
 # Ampere Hunter
 
-[![Ampere Hunter on a perfboard and as a PCB](docs/img/versions.jpg)](https://borelg.github.io/AmpereHunter/)
+[![Ampere Hunter on a perfboard and as a PCB, seen from above at the same scale](docs/img/versions.jpg)](https://borelg.github.io/AmpereHunter/)
 
 An open-source current profiler with USB-C for devices of 1.8 to 5 V. It measures from sleep current to 2 A and reads eight digital signals at the same time. You control it from Python, the command line or a terminal interface.
 
