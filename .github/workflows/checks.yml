@@ -142,3 +142,37 @@ jobs:
         run: |
           npm ci
           npm run firmware
+      - uses: astral-sh/setup-uv@v7
+      - name: Python library with the firmware on an emulated RP2040
+        working-directory: python
+        env:
+          FIRMWARE: ${{ github.workspace }}/firmware/build/zephyr/zephyr.uf2
+        run: uv run --locked pytest tests/test_firmware.py -v
+
+  python:
+    name: Python library, ${{ matrix.os }}, Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, python: '3.11' }
+          - { os: ubuntu-24.04, python: '3.13' }
+          - { os: windows-latest, python: '3.13' }
+          - { os: macos-latest, python: '3.13' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Style and types
+        run: |
+          uv run --locked ruff check .
+          uv run --locked ruff format --check .
+          uv run --locked ty check src
+      - name: Tests
+        run: uv run --locked pytest -v

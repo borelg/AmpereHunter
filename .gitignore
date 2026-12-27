@@ -4,3 +4,8 @@ __pycache__/
 sim/downloads/
 firmware/build/
 node_modules/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+dist/
