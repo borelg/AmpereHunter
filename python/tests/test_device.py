@@ -342,3 +342,10 @@ def test_no_access_to_usb(monkeypatch):
     monkeypatch.setenv("SNAP_NAME", "amperehunter")
     with pytest.raises(DeviceNotFoundError, match="snap connect amperehunter:raw-usb"):
         AmpereHunter()
+
+    def refused(*_, **__):
+        raise serial.SerialException("[Errno 1] could not open port: Operation not permitted")
+
+    monkeypatch.setattr(device.serial, "Serial", refused)
+    with pytest.raises(DeviceNotFoundError, match="snap connect amperehunter:raw-usb"):
+        AmpereHunter("/dev/ttyACM0")

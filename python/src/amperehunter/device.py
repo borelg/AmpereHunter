@@ -77,8 +77,8 @@ def open_port(name: str | None) -> Port:
         reason = str(error)
         if "ermission" in reason or "denied" in reason or "lock" in reason:
             reason += ". Another program may be using it. On Linux, your user must be in the group dialout"
-            if hint := _snap_hint():
-                reason += f", and {hint}"
+        if "not permitted" in reason:  # by the sandbox of the snap
+            reason = _snap_hint() or reason
         raise DeviceNotFoundError(f"cannot open {name}: {reason}") from error
     with contextlib.suppress(AttributeError, serial.SerialException):
         port.set_buffer_size(rx_size=1 << 20)  # Windows only: 7 s
