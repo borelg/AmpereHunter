@@ -205,7 +205,7 @@ The module's own shunt must be disconnected, because this circuit uses its own r
 |---|---|---|
 | 1 | **Bench test** of the perfboard with the [test program](autorange-design.md#bench-test) | all 12 steps pass; noise, wake-up dip and PPK2 comparison support M1, M2 and M4 |
 | 2 | **Final firmware**, logic inputs and digital outputs | M3, M4, S1, U1 and L1 to L5 pass; recommended sources tested; decision on S4 and S5 |
-| 3 | **PC software:** library, command line, terminal interface | P1 to P9 and T1 to T6 pass |
+| 3 | **PC software:** library, command line, terminal interface | P1 to P9 and T1 to T7 pass |
 | 4 | **Build guide and outside test** | three outside people build it; first release |
 | 5 | **Custom PCB** | prototype built and tested, corrected with the results of Milestone 1 |
 
