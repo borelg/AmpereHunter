@@ -122,7 +122,7 @@ table{border-collapse:collapse;width:100%;margin-bottom:1em;font-size:16px}td,th
 <p class="note" style="margin-top:1em">If one is wrong, do not connect power. Below 5 Ω from VIN to VOUT means a short, or a damaged Q1 or Q2.</p></section>
 
 <section id="firmware"><h2>Install the firmware</h2>
-<ol><li>Open the latest successful <a href="https://github.com/borelg/AmpereHunter/actions/workflows/checks.yml">Checks run</a>, sign in to GitHub, and download "firmware". Unzip it.</li><li>Hold BOOT on the RP2040-Zero while you connect it to the PC. A drive appears.</li><li>Copy <code>zephyr.uf2</code> to the drive.</li><li>Unplug USB. Put the RP2040-Zero in its place, with USB-C towards the edge.</li></ol>
+<ol><li>Open the latest successful <a href="https://github.com/borelg/AmpereHunter/actions/workflows/checks.yml">Checks run</a>, sign in to GitHub, and download "firmware". Unzip it.</li><li>Hold BOOT on the RP2040-Zero while you connect it to the PC. A drive appears.</li><li>Copy <code>zephyr.uf2</code> to the drive.</li><li>Unplug USB.</li><li data-path="perf">Put the RP2040-Zero in its sockets, with USB-C towards the edge.</li></ol>
 <figure data-path="perf" data-3d="7"><img src="img/render-perfboard.jpg" width="1600" height="1180" loading="lazy" alt="Finished perfboard version"></figure>
 <img data-path="pcb" src="img/render-pcb.jpg" width="1800" height="1200" loading="lazy" alt="Finished PCB version"></section>
 
@@ -135,7 +135,8 @@ table{border-collapse:collapse;width:100%;margin-bottom:1em;font-size:16px}td,th
 <img src="img/build/calibrate.png" width="1500" height="957" loading="lazy" alt="Calibration in the terminal interface"></section>
 
 <section id="measure"><h2>Take the first measurement</h2>
-<img src="img/build/connect.jpg" width="1500" height="1067" loading="lazy" alt="Supply, device and USB connected to the perfboard version">
+<img data-path="perf" src="img/build/connect.jpg" width="1500" height="1067" loading="lazy" alt="Supply, device and USB connected to the perfboard version">
+<img data-path="pcb" src="img/build/connect-pcb.jpg" width="1500" height="1067" loading="lazy" alt="Supply, device and USB connected to the PCB version">
 <ol style="margin-top:1em"><li>Set the supply to the voltage of your device, then switch it off.</li><li>Connect VOUT and GND to the supply pins of the device. If it has its own USB cable, that cable must not supply power.</li><li>Connect signals such as "radio on" to J2. They must not exceed 3.3 V.</li><li>Connect USB, then switch the supply on.</li><li>Run <code>amperehunter tui</code> and press <code>r</code> to record.</li></ol>
 <img src="img/tui.png" width="3400" height="2112" loading="lazy" alt="Two wake-ups of a simulated device in the terminal interface">
 <p style="margin-top:1em">This simulated device wakes up every 2 s. The right side shows how much charge each phase uses. The same works <a href="https://github.com/borelg/AmpereHunter/blob/master/python/README.md">from the command line and from Python</a>.</p>
