@@ -157,11 +157,11 @@ def _axis(canvas: Canvas, view: View, window: Window, columns: int) -> None:
 def _input(canvas: Canvas, dots: Dots, channel: Channel, y: int, rows: int) -> None:
     bit = 1 << channel.number
     known = (dots.count > 0).reshape(-1, 2)
-    high = ((dots.high & bit) > 0).reshape(-1, 2).any(1)
-    low = ((dots.low & bit) > 0).reshape(-1, 2).any(1)
+    high = (dots.high[::2] | dots.high[1::2]) & bit
+    low = (dots.low[::2] | dots.low[1::2]) & bit
     ends = ((dots.last & bit) > 0).reshape(-1, 2)
     level: bool | None = None  # at the end of the column before
-    for i, some in enumerate(known.any(1).tolist()):
+    for i, some in enumerate((known[:, 0] | known[:, 1]).tolist()):
         if not some:
             level = None
             continue

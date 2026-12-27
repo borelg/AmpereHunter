@@ -3,7 +3,7 @@
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -26,15 +26,21 @@ ZOOMS = (
     *(n * COARSE * STEP for n in (1, 2, 4, 10, 20, 40, 100, 200, 400, 1000)),
 )  # slots per dot
 
-FINE = np.dtype(
-    [("total", "f4"), ("count", "u1"), ("peak", "f4"), ("high", "u1"), ("low", "u1"), ("last", "u1")]
-)  # 12 bytes for 1 ms: 43 MB per hour
-WIDE = np.dtype(
-    [
-        ("total", "f8"), ("count", "i8"), ("peak", "f8"), ("high", "u1"), ("low", "u1"), ("last", "u1"),
-        ("least", "f8"), ("most", "f8"),
-    ]
-)  # fmt: skip
+Table = npt.NDArray[np.void]
+
+
+def _columns(**kinds: str) -> np.dtype[np.void]:
+    result: Any = np.dtype(list(kinds.items()))
+    return result
+
+
+# 12 bytes for 1 ms: 43 MB per hour
+FINE = _columns(total="f4", count="u1", peak="f4", high="u1", low="u1", last="u1")
+WIDE = _columns(total="f8", count="i8", peak="f8", high="u1", low="u1", last="u1", least="f8", most="f8")
+
+
+def _table(length: int, columns: np.dtype[np.void]) -> Table:
+    return np.zeros(length, columns)
 
 
 class Dots(NamedTuple):
@@ -58,7 +64,7 @@ class Steps:
         self.step = step
         self.origin = origin
         self.length = 0  # steps
-        self._steps = np.zeros(1024, FINE)
+        self._steps = _table(1024, FINE)
 
     def add(self, piece: Piece) -> tuple[int, int]:
         """Add a piece. Return the first and last step that changed."""
@@ -66,7 +72,7 @@ class Steps:
         starts = np.flatnonzero(np.diff(number, prepend=-1))
         first, stop = int(number[0]), int(number[-1]) + 1
         if stop > len(self._steps):
-            larger = np.zeros(max(stop, 2 * len(self._steps)), FINE)
+            larger = _table(max(stop, 2 * len(self._steps)), FINE)
             larger[: self.length] = self._steps[: self.length]
             self._steps = larger
         part = self._steps[first:stop]
@@ -83,16 +89,16 @@ class Steps:
         self.length = max(self.length, stop)
         return first, stop - 1
 
-    def read(self, first: int, stop: int) -> npt.NDArray[np.void]:
+    def read(self, first: int, stop: int) -> Table:
         """Return these steps. Those outside the recording are empty."""
-        result = np.zeros(stop - first, FINE)
+        result = _table(stop - first, FINE)
         a, b = max(first, 0), min(stop, self.length)
         if a < b:
             result[a - first : b - first] = self._steps[a:b]
         return result
 
 
-def _group(steps: npt.NDArray[np.void], size: int) -> Dots:
+def _group(steps: Table, size: int) -> Dots:
     """Combine every `size` steps."""
     table = steps.reshape(-1, size)
     count = table["count"].astype(np.int64)
@@ -102,13 +108,13 @@ def _group(steps: npt.NDArray[np.void], size: int) -> Dots:
         least, most = table["least"], table["most"]
     else:
         least = most = table["total"] / np.maximum(count, 1)
-    known = np.where(empty, 0, np.arange(1, size + 1)).max(1)  # last step with data
+    known = np.where(empty, 0, np.arange(1, size + 1)).max(axis=1)  # last step with data
     return Dots(
-        count=count.sum(1),
-        total=table["total"].sum(1, dtype=np.float64),
-        least=np.where(empty, np.inf, least).min(1),
-        most=np.where(empty, -np.inf, most).max(1),
-        peak=np.where(empty, -np.inf, table["peak"]).max(1),
+        count=count.sum(axis=1),
+        total=table["total"].sum(axis=1, dtype=np.float64),
+        least=np.where(empty, np.inf, least).min(axis=1),
+        most=np.where(empty, -np.inf, most).max(axis=1),
+        peak=np.where(empty, -np.inf, table["peak"]).max(axis=1),
         high=np.bitwise_or.reduceat(steps["high"], starts),
         low=np.bitwise_or.reduceat(steps["low"], starts),
         last=table["last"][np.arange(len(table)), np.maximum(known - 1, 0)],
@@ -122,14 +128,14 @@ class Overview:
         """Start empty."""
         self.fine = Steps()
         self.used = 0  # inputs that were high at any time
-        self._wide = np.zeros(1024, WIDE)
+        self._wide = _table(1024, WIDE)
         self._wide_length = 0
 
     def add(self, piece: Piece) -> None:
         """Add a piece."""
         first, last = (n // COARSE for n in self.fine.add(piece))
         if last >= len(self._wide):
-            larger = np.zeros(max(last + 1, 2 * len(self._wide)), WIDE)
+            larger = _table(max(last + 1, 2 * len(self._wide)), WIDE)
             larger[: self._wide_length] = self._wide[: self._wide_length]
             self._wide = larger
         self.used |= int(np.bitwise_or.reduceat(piece.logic, [0])[0])
@@ -144,7 +150,7 @@ class Overview:
         if size % coarse or start % coarse:
             return _group(self.fine.read(start // STEP, start // STEP + count * size // STEP), size // STEP)
         first, stop = start // coarse, start // coarse + count * size // coarse
-        steps = np.zeros(stop - first, WIDE)
+        steps = _table(stop - first, WIDE)
         a, b = max(first, 0), min(stop, self._wide_length)
         if a < b:
             steps[a - first : b - first] = self._wide[a:b]
