@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from .calibration import HOT, MEASURE_OHMS, MEASURE_VOLTS, REMOVE, RESISTORS, UNPLUG, measured
 from .device import OUTPUTS, AmpereHunter
 from .errors import AmpereHunterError, ProjectError, RecordingError
 from .project import NAME, Project
@@ -24,7 +25,6 @@ from .units import quantity, text
 EXCEEDED, WRONG, PROBLEM, INTERRUPTED = 1, 2, 3, 130
 PRESS = 50  # ms
 DEMO_PHASES = {"radio": 0, "sensor": 1, "button": 2}
-CALIBRATION = {"fine": "22 kohm", "medium": "330 ohm", "high": "10 ohm, 5 W"}  # as in the bench test
 EXAMPLES = """\
 examples:
   amperehunter --demo record 5s                 try it without a device
@@ -96,6 +96,8 @@ def _parser() -> argparse.ArgumentParser:
 
     report = command("report", _report, "report each phase of a recording")
     report.add_argument("file")
+    report.add_argument("--from", dest="start", metavar="TIME", help="report from here, such as 2s")
+    report.add_argument("--to", dest="stop", metavar="TIME", help="report up to here, such as 3.5s")
     report.add_argument("--accept-lost-data", action="store_true", help="report even if data is missing")
     for each in (record, report):
         each.add_argument("--check", action="store_true", help="fail if a phase exceeds a limit in the project file")
@@ -118,6 +120,11 @@ def _parser() -> argparse.ArgumentParser:
     calibrate.add_argument("range", nargs="?", choices=RANGES, help="only this range")
     calibrate.add_argument("current", nargs="?", help="the current that flows now, such as 148.8uA. Asks if missing")
     calibrate.add_argument("--reset", action="store_true", help="forget the calibration and the zero")
+
+    tui = command("tui", _tui, "open the terminal interface")
+    tui.add_argument("file", nargs="?", help="look at this recording instead of using a device")
+    tui.add_argument("--project", metavar="FILE", help=f"names of the phases. Default: {NAME}, if it exists")
+    tui.set_defaults(check=False)
     return parser
 
 
@@ -233,7 +240,10 @@ def _wait(meter: AmpereHunter, seconds: float | None) -> None:
 def _report(options: argparse.Namespace) -> int:
     project = _load_project(options)
     phases = project.phases if project else None
-    report = Recording(options.file).phases(phases, accept_lost_data=options.accept_lost_data)
+    recording, between = Recording(options.file), None
+    if options.start or options.stop:
+        between = (options.start or 0, options.stop or recording.duration)
+    report = recording.phases(phases, between=between, accept_lost_data=options.accept_lost_data)
     return _print_report(report, project, options)
 
 
@@ -275,6 +285,33 @@ def _export(options: argparse.Namespace) -> int:
     return 0
 
 
+# --- Terminal interface ---
+
+
+def _tui(options: argparse.Namespace) -> int:
+    if options.json:
+        raise ValueError("tui has no JSON output")
+    try:
+        from .tui import Tui  # noqa: PLC0415
+    except ModuleNotFoundError as error:
+        if error.name not in ("textual", "rich"):
+            raise
+        raise ValueError('the terminal interface is not installed: uv tool install "amperehunter[tui]"') from None
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise ValueError("tui needs a terminal")
+    project = _load_project(options)
+    if options.file:
+        Recording(options.file)  # an error is easier to read here
+    use_device = options.demo or options.port or not options.file
+    connect = (lambda: AmpereHunter(options.port, demo=options.demo)) if use_device else None
+    app = Tui(connect, file=options.file, project=project, demo=options.demo)
+    try:
+        app.run()
+    finally:
+        app.shut_down()
+    return app.return_code or 0
+
+
 # --- Calibration ---
 
 
@@ -290,17 +327,8 @@ def _ask_quantity(question: str, unit: str) -> float:
     while True:
         answer = _ask(question)
         with contextlib.suppress(ValueError):
-            value = _measured(answer, unit)
-            if value > 0:
-                return value
+            return measured(answer, unit)
         _say(f"please type a number, with {unit} as its unit")
-
-
-def _measured(answer: str, unit: str) -> float:
-    """Convert "22.05 kohm", "22.05k" or "22050"."""
-    for name in ("\u03a9", "\u2126"):  # both characters look like the ohm sign
-        answer = answer.replace(name, "ohm")
-    return quantity(answer if answer.endswith(unit) else answer + unit, unit)
 
 
 def _need_person(alternative: str) -> None:
@@ -311,7 +339,7 @@ def _need_person(alternative: str) -> None:
 def _zero(options: argparse.Namespace) -> int:
     if not options.yes:
         _need_person("--yes")
-        _ask("Unplug the target, but keep the supply connected. Then press Enter.")
+        _ask(f"{UNPLUG} Then press Enter.")
     with _connect(options) as meter:
         _say("measuring for about 20 s")
         info = meter.zero()
@@ -332,7 +360,7 @@ def _calibrate(options: argparse.Namespace) -> int:
             info = meter.calibrate(options.range, options.current)
         else:
             info = meter.info()
-            for name in [options.range] if options.range else CALIBRATION:
+            for name in [options.range] if options.range else RESISTORS:
                 info = _calibrate_range(meter, name)
     _show(info, options)
     return 0
@@ -340,13 +368,12 @@ def _calibrate(options: argparse.Namespace) -> int:
 
 def _calibrate_range(meter: AmpereHunter, name: str) -> Info:
     while True:
-        _say(f"\nRange {name}: use a resistor of about {CALIBRATION[name]}.")
+        _say(f"\nRange {name}: use a resistor of about {RESISTORS[name]}.")
         if name == "high":
-            _say("It gets hot: do not touch it, and unplug it soon after the measurement.")
-        ohms = _ask_quantity("1. Measure the resistor before you connect it. Resistance, such as 330 or 22.05k:", "ohm")
-        _say("2. Connect it in place of the target, and measure the voltage across it.")
-        volts = _ask_quantity("   Voltage, such as 3.28:", "V")
-        _ask("3. Remove the multimeter, because it draws current too. Then press Enter.")
+            _say(HOT)
+        ohms = _ask_quantity(f"1. {MEASURE_OHMS}", "ohm")
+        volts = _ask_quantity(f"2. {MEASURE_VOLTS}", "V")
+        _ask(f"3. {REMOVE} Then press Enter.")
         _say(f"measuring {text(volts / ohms, 'A')} for about 10 s")
         try:
             return meter.calibrate(name, volts / ohms)

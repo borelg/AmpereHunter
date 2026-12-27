@@ -3,6 +3,7 @@
 The emulator is slower than real time, so times here are those of the PC.
 """
 
+import asyncio
 import contextlib
 import json
 import os
@@ -13,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from amperehunter import AmpereHunter, DeviceError, cli, device
+from amperehunter import AmpereHunter, DeviceError, Project, Recording, cli, device
 
 EMULATOR = Path(__file__).parents[2] / "sim" / "emulator"
 pytestmark = pytest.mark.skipif("FIRMWARE" not in os.environ, reason="FIRMWARE is not set")
@@ -187,3 +188,38 @@ def test_command_line(emulator, tmp_path, monkeypatch, capsys):
     assert cli.main(["report", "a.ampere", "--check", "--json"]) == 1
     report = json.loads(capsys.readouterr().out)
     assert report["violations"][0]["value"] == pytest.approx(1.2e-3, rel=0.05)
+
+
+async def test_terminal_interface(emulator, tmp_path, monkeypatch):
+    """Record, press the button and save, all with keys."""
+    from amperehunter.tui import Tui  # noqa: PLC0415
+
+    async def until(condition):
+        async with asyncio.timeout(100):
+            while not condition():  # noqa: ASYNC110
+                await asyncio.sleep(0.05)
+
+    monkeypatch.chdir(tmp_path)
+    device_port = emulator()
+    app = Tui(lambda: AmpereHunter(device_port.name), project=Project({"radio": 0}))
+    try:
+        async with app.run_test(size=(134, 40)):
+            await until(lambda: app.info)
+            app.simulate_key("r")
+            await until(lambda: app.recording and app.view.length > 5_000)
+            app.simulate_key("0")
+            await until(lambda: len(app.screen_stack) == 2 and app.screen.focused)
+            app.simulate_key("p")
+            await until(lambda: len(app.view.outputs) == 3)
+            assert app.view.outputs[2].time - app.view.outputs[1].time == pytest.approx(0.05, abs=0.001)
+            app.simulate_key("r")
+            await until(lambda: not app.recording and app.view.loaded)
+            app.simulate_key("w")
+            await until(lambda: len(app.screen_stack) == 2 and app.screen.focused)
+            app.simulate_key("enter")
+            await until(lambda: not app.unsaved)
+    finally:
+        app.shut_down()
+    saved = Recording(tmp_path / "recording.ampere")
+    assert saved.complete
+    assert saved.lost_time == 0

@@ -19,12 +19,24 @@ amperehunter = "amperehunter.cli:main"
 [project.urls]
 Repository = "https://github.com/borelg/AmpereHunter"
 
+[project.optional-dependencies]
+tui = [
+    "textual>=6",
+]
+
 [build-system]
 requires = ["uv_build>=0.9,<1"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["hypothesis", "pytest", "ruff", "ty"]
+dev = [
+    "hypothesis",
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+    "textual",
+    "ty",
+]
 
 [tool.ruff]
 line-length = 120
@@ -32,7 +44,7 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["ALL"]
-ignore = ["ANN401", "COM812", "CPY", "D203", "D213", "EM", "PLR0913", "TRY003"]
+ignore = ["ANN401", "COM812", "CPY", "D203", "D213", "EM", "PLR0913", "PLR0917", "TRY003"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/amperehunter/cli.py" = ["T201"]
@@ -40,5 +52,7 @@ ignore = ["ANN401", "COM812", "CPY", "D203", "D213", "EM", "PLR0913", "TRY003"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra --strict-markers"
 filterwarnings = ["error"]

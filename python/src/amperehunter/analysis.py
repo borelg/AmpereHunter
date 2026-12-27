@@ -33,6 +33,25 @@ class Piece:
         """The first slot after this piece."""
         return self.start + len(self.amps)
 
+    def between(self, start: int, stop: int) -> "Piece | None":
+        """Return the part within these slots. Samples at its ends may be cut."""
+        a, b = max(start, self.start) - self.start, min(stop, self.stop) - self.start
+        if a >= b:
+            return None
+        if a == 0 and b == len(self.amps):
+            return self
+        first = int(np.searchsorted(self.sample_starts, a, "right")) - 1
+        last = int(np.searchsorted(self.sample_starts, b))
+        return Piece(
+            start=self.start + a,
+            amps=self.amps[a:b],
+            phase=self.phase[a:b],
+            logic=self.logic[a:b],
+            sample_starts=np.maximum(self.sample_starts[first:last] - a, 0),
+            sample_amps=self.sample_amps[first:last],
+            after_gap=self.after_gap and a == 0,
+        )
+
 
 class Charge:
     """Turns blocks into pieces."""
@@ -42,7 +61,7 @@ class Charge:
         self._info = info
         self._rules = rules
         self._mask = np.uint8(sum({1 << r.input for r in rules if r.input is not None}))
-        self.unusable = 0  # slots with overload or bus errors, whose value is a guess
+        self._unusable: list[tuple[Ints, Ints]] = []
         self._reset(-1)
 
     def _reset(self, position: int) -> None:
@@ -57,6 +76,10 @@ class Charge:
         self._logic: npt.NDArray[np.uint8] = np.empty(0, np.uint8)  # may be longer than the others
         self._edges: Ints = np.empty(0, np.int64)  # where valid samples end; the first is where they begin
         self._values: Floats = np.empty(0)  # as measured, one less than edges
+
+    def unusable(self, start: int = 0, stop: int | None = None) -> int:
+        """Count the slots with overload or bus errors, whose value is a guess."""
+        return sum(int((np.clip(b, start, stop) - np.clip(a, start, stop)).sum()) for a, b in self._unusable)
 
     def run(self, source: Iterable[Block]) -> Iterator[Piece]:
         """Convert a whole recording."""
@@ -95,7 +118,8 @@ class Charge:
     def _add(self, ends: Ints, status: Ints, amps: Floats) -> None:
         lengths = np.diff(ends, prepend=self._previous)
         self._previous = int(ends[-1])
-        self.unusable += int(lengths[status == UNUSABLE].sum())
+        if (bad := status == UNUSABLE).any():
+            self._unusable.append((ends[bad] - lengths[bad], ends[bad]))
         # Samples that are not valid get the value of the next valid one. A wake-up adds what C1 supplied
         extra = np.concatenate([[0.0], np.cumsum(status == WAKE_UP) * self._info.wake_charge]) + self._extra
         valid = np.flatnonzero(status == VALID)

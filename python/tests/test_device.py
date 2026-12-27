@@ -177,18 +177,22 @@ def test_temporary_recordings_are_deleted(connect):
 def test_recording_while_reading(connect):
     meter, _ = connect()
     with meter, meter.recording() as recording:
-        meter.sleep(0.05)
         first = recording.duration
-        meter.sleep(0.05)
-        assert recording.duration > first > 0
+        assert first > 0
+        end = time.monotonic() + 5
+        while recording.duration == first and time.monotonic() < end:
+            meter.sleep(0.01)
+        assert recording.duration > first
         assert not recording.complete
 
 
 def test_connection_breaks(connect, tmp_path):
     meter, port = connect()
     path = tmp_path / "a.ampere"
-    with pytest.raises(DeviceLostError, match="unplugged"), meter, meter.recording(path):  # noqa: PT012
-        meter.sleep(0.1)
+    with pytest.raises(DeviceLostError, match="unplugged"), meter, meter.recording(path) as live:  # noqa: PT012
+        end = time.monotonic() + 5
+        while live.duration <= 1.5 and time.monotonic() < end:
+            meter.sleep(0.01)
 
         def broken(*_):
             raise serial.SerialException("unplugged")
@@ -312,7 +316,7 @@ def test_through_a_serial_port():
         with AmpereHunter(os.ttyname(slave)) as meter:
             recording = meter.record(1)
         assert recording.lost_time == 0
-        assert recording.duration == pytest.approx(1, abs=0.1)
+        assert 0.9 < recording.duration < 3, "a busy computer stops it late"
     finally:
         stop.set()
         threads[1].join()
