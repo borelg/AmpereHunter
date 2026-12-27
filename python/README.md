@@ -1,18 +1,45 @@
 # Ampere Hunter for Python
 
-Record and analyse the current of an embedded device with the [Ampere Hunter](https://github.com/borelg/AmpereHunter) power profiler, from the command line, a script or a test.
+Record and analyse the current of an embedded device with the [Ampere Hunter](https://github.com/borelg/AmpereHunter) power profiler, from a terminal interface, the command line, a script or a test.
 
-**Status:** tested with the real firmware on an emulated RP2040. **Not tested on real hardware, and not on PyPI yet.** The terminal interface follows.
-
+**Status:** tested with the real firmware on an emulated RP2040. **Not tested on real hardware, and not on PyPI yet.**
 ## Install
 
 Python 3.11 or later, on Linux, macOS or Windows:
 
 ```
-pip install "git+https://github.com/borelg/AmpereHunter#subdirectory=python"
+pip install "amperehunter[tui] @ git+https://github.com/borelg/AmpereHunter#subdirectory=python"
 ```
 
+Leave out `[tui]` if you do not need the terminal interface.
+
 On Linux, your user needs access to serial ports: `sudo usermod -aG dialout $USER`, then log in again.
+
+## Terminal interface
+
+`amperehunter tui` shows the current and the digital signals live, on one time axis. Try it without a device: `amperehunter tui --demo`.
+
+![Terminal interface with a simulated device](https://raw.githubusercontent.com/borelg/AmpereHunter/master/docs/img/tui.png)
+
+| Keys | Purpose |
+|---|---|
+| `r` | start or stop recording |
+| `space` | stand still, or follow the recording again. Recording continues either way |
+| `+` `-` or mouse wheel, `←` `→`, `home` `end` | zoom and move |
+| `↑` `↓`, `n` `p` | choose a channel, and jump to its next or previous edge |
+| mouse pointer | show width, period, frequency, duty cycle, average current and charge of a pulse |
+| `m`, or drag with the mouse | set markers A1 and A2, and measure everything between them |
+| `0` to `3` | send a pulse, or set an output to low, high or off |
+| `e` | name the connected inputs |
+| `c` | calibrate, step by step |
+| `f` | switch the fine range on or off |
+| `w`, `o` | save, also as CSV, or open |
+| `i` | show or hide the figures on the right |
+
+- **Every action shows the command that does the same,** next to "Same as". Holding an output has no command, so it shows the Python call.
+- **`amperehunter tui FILE`** opens a recording.
+- **Names** come from `ampere.toml`, if it exists. Names typed with `e` are stored in the recording, not in that file.
+- **The window** should have at least 100 × 30 characters. Below 120 × 38, `i` opens the figures.
 
 ## Command line
 
@@ -26,7 +53,8 @@ amperehunter record 5s --demo
 |---|---|
 | `info` | show the device, supply voltage, calibration and outputs |
 | `record 60s` | record, then report each phase. Without a time, record until Ctrl-C |
-| `report FILE` | report each phase of a recording |
+| `report FILE` | report each phase of a recording, or of a part: `--from 2s --to 3.5s` |
+| `tui` | open the [terminal interface](#terminal-interface) |
 | `export FILE` | write CSV: every sample, or averages with `--every 1ms` |
 | `output 0 low 50ms` | pulse an output, then disconnect it |
 | `zero` | store offset and leakage |
@@ -96,6 +124,7 @@ total       1    7.01 s   921 µA   280 mA  6.46 mC  100.0 %
 | Call | Result |
 |---|---|
 | `recording.phases(radio=0, active={"above": "5 mA"})` | time, average, peak, charge and energy of each phase. The first one that fits wins; everything else is `other` |
+| `recording.phases(radio=0, between=(2, "3.5 s"))` | the same for a part of the recording |
 | `recording.trace("1 ms")` | average, lowest and highest current in equal steps, and the inputs |
 | `recording.samples()` | every valid sample, as NumPy arrays |
 | `recording.to_csv("a.csv", every="1 ms")` | the same as a table; without `every`, all samples |

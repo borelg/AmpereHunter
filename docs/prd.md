@@ -202,9 +202,9 @@ A `.ampere` file holds one line of JSON with the settings and phase names, then 
 
 It combines the data logger of the PPK2 with the look of a logic analyzer such as [Saleae Logic](https://support.saleae.com/user-guide/using-logic/measurements-timing-markers), within the limits of a terminal.
 
-![Mock-up of the terminal interface](img/tui-mockup.png)
+![Terminal interface](img/tui.png)
 
-*Mock-up with invented data.*
+*Recorded with the simulated device.*
 
 - **One time axis** for everything: digital signals at the top, the current below. A change on an input can be followed straight down to its effect on the current.
 - **Channels have a name and a color,** which also mark their phases. Inputs that are not in use are hidden.

@@ -117,6 +117,22 @@ def blocks(frames: list[Frame]) -> list[Block]:
     return found
 
 
+def find_frame(data: bytes) -> tuple[int, int] | None:
+    """Return position and number of the first complete frame. The next header must confirm it."""
+    at = -1
+    while (at := data.find(b"AH", at + 1)) >= 0:
+        if len(data) < at + HEADER.size:
+            return None
+        _, kind, count, number = HEADER.unpack_from(data, at)
+        following = at + HEADER.size + FRAME + 4 * count
+        if kind != DATA or count > MAX_SAMPLES or len(data) < following + HEADER.size:
+            continue
+        magic, kind, _, after = HEADER.unpack_from(data, following)
+        if magic == b"AH" and kind in (DATA, END) and after == number + 1:
+            return at, number
+    return None
+
+
 class StreamParser:
     """Splits the stream into frames, and notices missing bytes.
 
@@ -124,13 +140,13 @@ class StreamParser:
     the next one. So a frame counts only once the following header confirms it. Otherwise it is dropped.
     """
 
-    def __init__(self) -> None:
-        """Start before frame 0."""
+    def __init__(self, first: int = 0) -> None:
+        """Start before this frame."""
         self._bytes = bytearray()
         self._at = 0  # of the next header
         self._held: tuple[int, int] | None = None  # position and samples of the frame that awaits confirmation
-        self._next = 0  # expected number
-        self._good = 0  # number after the last confirmed frame
+        self._next = first  # expected number
+        self._good = first  # number after the last confirmed frame
         self._synced = True
         self.gaps: list[tuple[int, int]] = []  # missing slots: from, to
         self.changes: list[OutputChange] = []

@@ -6,7 +6,7 @@ import json
 
 import numpy as np
 import pytest
-from stream import data_frames, output_change, random_frames, write
+from stream import data_frames, end_frame, output_change, random_frames, write
 
 from amperehunter import LostDataError, Recording, RecordingError, recording
 from amperehunter.analysis import Charge
@@ -240,3 +240,37 @@ def test_no_samples(tmp_path):
     assert len(found.trace("1 ms").time) == 0
     assert list(Charge(found.info).run(blocks([]))) == []
     assert "total" in str(found.phases())
+
+
+def test_part_of_a_recording(tmp_path):
+    """A part gives the same as the whole, also deep in a long file, and the parts add up."""
+    path = write(tmp_path / "a", random_frames(3000), phases={"a": 0, "b": {"input": 1}})
+    found = Recording(path)
+    whole = found.phases(accept_lost_data=True)
+    cuts = [0, 0.4, 1.23456, 5, 5.00001, 7.3, found.duration]
+    parts = [found.phases(between=pair) for pair in itertools.pairwise(cuts)]
+    for name in ("a", "b", "other", "total"):
+        for what in ("time", "charge"):
+            assert sum(getattr(p[name], what) for p in parts) == pytest.approx(getattr(whole[name], what), rel=1e-9)
+    assert max(p.total.peak for p in parts) == whole.total.peak
+    assert sum(p.unusable_time for p in parts) == pytest.approx(whole.unusable_time)
+    assert parts[1].warnings[0].startswith("for "), "not: interrupted"
+
+
+def test_part_next_to_a_gap(tmp_path):
+    frames = random_frames(2000)
+    path = write(tmp_path / "a", [f for i, f in enumerate(frames) if i != 1500])
+    path.write_bytes(path.read_bytes().replace(end_frame(1999), end_frame(2000)))
+    found = Recording(path)
+    assert found.phases(between=(0, 3.8)).lost_time == 0
+    assert found.phases(between=(3.9, 5)).lost_time == 0
+    with pytest.raises(LostDataError):
+        found.phases(between=(3.8, 3.9))
+    middle = 1500 * FRAME * SLOT
+    assert found.phases(between=(middle, 5), accept_lost_data=True).lost_time == pytest.approx(FRAME * SLOT)
+
+
+@pytest.mark.parametrize("between", [(1, 1), (2, 1), (-1, 1), ("1 A", 2)])
+def test_wrong_part(tmp_path, between):
+    with pytest.raises(ValueError):  # noqa: PT011
+        burst(tmp_path).phases(between=between)
