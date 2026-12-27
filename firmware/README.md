@@ -2,7 +2,7 @@
 
 Reads every INA228 conversion, about 11,900 per second, chooses the range, reads eight logic inputs 100,000 times per second, controls four digital outputs and sends everything over USB.
 
-**Status:** complete for the current circuit and tested on an emulated RP2040. **Not tested on real hardware.** There is no PC software yet; until then, use a serial terminal or the [bench program](../docs/autorange-design.md#bench-test).
+**Status:** complete for the current circuit and tested on an emulated RP2040. **Not tested on real hardware.** Use it from a script with the [Python library](../python/README.md), or type the commands below in a serial terminal.
 
 ## Install
 
