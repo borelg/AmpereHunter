@@ -122,8 +122,11 @@ def test_phases_and_button(emulator, tmp_path):
 
 
 def test_calibration(emulator):
-    """A device with 4 % higher resistances, 1 uV of offset and 100 nA of leakage."""
-    emulated = emulator(r1=0.052, r2=1.04, r3=104, offset=1e-6, leak=1e-7, load=0)
+    """A device with 4 % higher resistances, 1 uV of offset and 100 nA of leakage.
+
+    It has little noise: with the usual 8 uV, 1 s of averaging leaves 0.07 uV, too much for the limits below.
+    """
+    emulated = emulator(r1=0.052, r2=1.04, r3=104, offset=1e-6, leak=1e-7, noise=1e-6, load=0)
     emulated.tell(load=0)
     with AmpereHunter(emulated.name) as meter:
         info = meter.zero(seconds=1)
