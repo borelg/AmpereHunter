@@ -112,7 +112,7 @@ Stage 4 comes before the program because its result can change the circuit.
 | FDS4465, DMP2035U and TLV7021 models | run in ngspice and agree with the datasheets |
 | Bench program on the emulated RP2040 | runs unchanged, in all three ranges |
 | Comparator to Q1's gate signal | 0.02 µs; limit 2 µs |
-| Schematic, PCB and perfboard | same circuit; 9 of 9 deliberate faults are caught |
+| Schematic, PCB and perfboard | same circuit; 10 of 10 deliberate faults are caught |
 | Published figures | reproduced, with a clean supply and simplified models |
 
 The work also led to three corrections:

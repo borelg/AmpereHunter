@@ -7,6 +7,8 @@ import hashlib
 import io
 import os
 import sys
+import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -35,8 +37,16 @@ def fetch(name):
             if digest(file.read()) == expected:
                 return "already there"
     request = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(request, timeout=60) as answer:
-        data = answer.read()
+    for wait in (5, 15, 30, None):             # GitHub sometimes turns shared machines away for a moment
+        try:
+            with urllib.request.urlopen(request, timeout=60) as answer:
+                data = answer.read()
+            break
+        except urllib.error.URLError as problem:
+            if wait is None or getattr(problem, "code", 429) not in (429, 500, 502, 503, 504):
+                sys.exit(f"{name}: {address}: {problem}")
+            print(f"{name}: {problem}, trying again in {wait} s", flush=True)
+            time.sleep(wait)
     if member:
         data = zipfile.ZipFile(io.BytesIO(data)).read(member)
     if digest(data) != expected:
