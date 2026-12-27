@@ -145,7 +145,7 @@ The bench test answers three questions before a PCB is ordered: is the noise as 
 2. Copy [`bench/autorange_bench.py`](../bench/autorange_bench.py) to it, for example with Thonny.
 3. In the REPL, type `from autorange_bench import *`.
 
-It reads about 1,700 samples per second and skips about one conversion in ten, because MicroPython is slow (measured on an emulated RP2040). Averages stay correct, because the program measures the elapsed time. The final firmware will use 10 kSPS or more. The slower setting averages longer, so expect less than half the noise listed under [Goal](#goal). The gap around a range change is also longer, about 1 to 2 ms.
+It reads about 1,600 samples per second and skips up to one conversion in six, because MicroPython is slow (measured on an emulated RP2040). Averages stay correct, because the program measures the elapsed time. The final firmware will use 10 kSPS or more. The slower setting averages longer, so expect less than half the noise listed under [Goal](#goal). The gap around a range change is also longer, about 1 to 2 ms.
 
 The range logic is tested on a PC, and the whole program on an emulated RP2040 (see the [simulation pipeline](simulation-plan.md)). **It has not run on real hardware yet.**
 

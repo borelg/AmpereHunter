@@ -1,0 +1,4 @@
+[manifest]
+path = firmware
+file = west.yml
+

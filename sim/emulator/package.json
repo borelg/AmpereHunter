@@ -1,6 +1,9 @@
 {
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test --test-reporter=spec" },
+  "scripts": {
+    "test": "node --test --test-reporter=spec check.test.mjs ranges.test.mjs wakeup.test.mjs",
+    "firmware": "node --test --test-reporter=spec firmware.test.mjs"
+  },
   "dependencies": { "rp2040js": "1.4.4" }
 }

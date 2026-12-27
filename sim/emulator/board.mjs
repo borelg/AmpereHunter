@@ -2,7 +2,7 @@
 // Between two events the load is constant, so voltages follow exact exponentials and no time step is needed.
 import { GPIOPinState } from 'rp2040js';
 
-const PIN = { QM: 14, QH: 15, CMP: 29 };
+const PIN = { QM: 14, QH: 15, CMP: 29, ALERT: 28 };
 const LSB = 312.5e-9;
 const VBUS_LSB = 195.3125e-6;
 const CONVERSION_US = [50, 84, 150, 280, 540, 1052, 2074, 4120];
@@ -21,12 +21,18 @@ export class Board {
     this.conversions = 0;
     this.lost = [];                         // when a conversion was overwritten before being read, s
     this.reads = [];                        // when a conversion was read, s
+    this.repeated = 0;                      // times a conversion was read again
+    this.results = [];                      // every conversion, if `keep` is set
+    this.keep = false;
     this.events = [];                       // [seconds, name], for the tests
     this.comparator = mcu.clock.createAlarm(() => this.updateComparator());
     this.output = mcu.clock.createAlarm(() => this.setPin());
     this.input = mcu.clock.createAlarm(() => mcu.gpio[PIN.CMP].setInputValue(!this.above));
     this.sensor = mcu.clock.createAlarm(() => this.convert());
     mcu.gpio[PIN.CMP].setInputValue(true);
+    mcu.gpio[PIN.ALERT].setInputValue(true);
+    // Assumption from Figure 7-6: with ALATCH = 0, the ALERT pin releases by itself.
+    this.release = mcu.clock.createAlarm(() => mcu.gpio[PIN.ALERT].setInputValue(true));
     for (const pin of [PIN.QM, PIN.QH]) mcu.gpio[pin].addListener(() => this.change(() => {}));
     this.on = this.switches();
     this.connectI2C(mcu.i2c[1]);
@@ -110,13 +116,24 @@ export class Board {
     if (mode & 1) this.bus = Math.round(this.supply / VBUS_LSB);
     if (this.unread) this.lost.push(this.now());
     this.conversions++;
+    if (this.keep) this.results.push(this.raw);
+    const alerts = this.registers.get(0x0b) ?? 0;
+    if (alerts & 0x4000) {
+      this.mcu.gpio[PIN.ALERT].setInputValue(false);
+      if (!(alerts & 0x8000)) this.release.schedule(5e3);
+    }
     this.ready = this.unread = true;
     if (mode & 8) this.start();
   }
 
   bytes(register) {
     const three = (value) => [value >> 12 & 0xff, value >> 4 & 0xff, value << 4 & 0xf0];
-    if (register === 0x04) { this.unread = false; this.reads.push(this.now()); return three(this.raw); }
+    if (register === 0x04) {
+      if (!this.unread) this.repeated++;
+      this.unread = false;
+      this.reads.push(this.now());
+      return three(this.raw);
+    }
     if (register === 0x05) return three(this.bus);
     let value = this.registers.get(register) ?? 0;
     if (register === 0x0b) {
@@ -124,14 +141,15 @@ export class Board {
       // The stricter version is simulated.
       const latch = value & 0x8000;
       value = latch | 1 | (this.ready ? 2 : 0);
-      if (latch) this.ready = false;
+      if (latch) { this.ready = false; this.mcu.gpio[PIN.ALERT].setInputValue(true); }
     }
     return [value >> 8, value & 0xff];
   }
 
   connectI2C(i2c) {                // real time per byte: 9 clocks at the programmed speed
     const later = (clocks, action) => {
-      const bit = (i2c.fsClockHighPeriod + i2c.fsClockLowPeriod) * 8;       // ns at 125 MHz
+      // RP2040 datasheet, 4.3.14.1: the controller adds these cycles of 8 ns to the programmed ones
+      const bit = (i2c.fsClockHighPeriod + i2c.spikelen + 7 + i2c.fsClockLowPeriod + 1) * 8;
       const alarm = this.clock.createAlarm(action);
       alarm.schedule(clocks * bit);
     };

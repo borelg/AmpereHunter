@@ -1,0 +1,44 @@
+/* Wiring: see docs/autorange-design.md */
+#include <zephyr/dt-bindings/i2c/i2c.h>
+#include <zephyr/dt-bindings/pinctrl/rpi-pico-rp2040-pinctrl.h>
+
+/ {
+	zephyr,user {
+		alert-gpios = <&gpio0 28 GPIO_ACTIVE_LOW>;
+	};
+};
+
+&pinctrl {
+	sensor_i2c: sensor_i2c {
+		group1 {
+			pinmux = <I2C1_SDA_P26>, <I2C1_SCL_P27>;
+			input-enable;
+			input-schmitt-enable;
+			bias-pull-up;
+		};
+	};
+};
+
+&i2c1 {
+	pinctrl-0 = <&sensor_i2c>;
+	clock-frequency = <I2C_BITRATE_FAST_PLUS>;
+	/*
+	 * Without these, Zephyr 4.4 runs the bus at 1.8 MHz. With them: 0.6 us low, 0.4 us high, 1 MHz.
+	 * RP2040 datasheet, 4.3.14.1: low = LCNT + 1, high = HCNT + SPKLEN + 7, in cycles of 8 ns.
+	 */
+	lcnt-offset = <43>;
+	hcnt-offset = <11>;
+
+	ina228: ina228@40 {
+		compatible = "i2c-device";
+		reg = <0x40>;
+	};
+};
+
+&adc { status = "disabled"; };       /* it claims the sensor's pins */
+
+&zephyr_udc0 {
+	usb_serial: usb_serial {
+		compatible = "zephyr,cdc-acm-uart";
+	};
+};

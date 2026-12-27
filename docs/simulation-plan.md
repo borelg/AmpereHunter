@@ -86,7 +86,7 @@ A simulator that always passes is worthless, so each run also checks that:
 | 5 | **Program in the loop:** the final firmware controls the simulated circuit | F1 and F2 pass; the bench steps that need no PPK2 or oscilloscope are rehearsed |
 | 6 | **Report** with one table and a few graphs in the pull request | readable on a phone |
 
-**F2 needs the final firmware,** which does not exist yet. The same emulator then tests the final firmware as it is written.
+**The final firmware uses Zephyr.** A [first version](../firmware/README.md) only reads and streams samples. It meets F2 on the emulated RP2040: none of 119,056 samples lost in 10 s, with 21 % of the processor in use.
 
 ### Results of stages 1 and 2
 
@@ -101,8 +101,9 @@ A simulator that always passes is worthless, so each run also checks that:
 The work also led to three corrections:
 
 - **The emulator ran the programmable I/O on a separate clock.** Both now advance together. Without this, reaction times were meaningless.
-- **The bench program skips about one conversion in ten,** because MicroPython is slow. Averages stay correct, because the program measures the elapsed time. The final firmware must not skip any.
+- **The bench program skips up to one conversion in six,** because MicroPython is slow. Averages stay correct, because the program measures the elapsed time. The final firmware must not skip any.
 - **The INA228 datasheet contradicts itself** on when the "conversion ready" flag clears. The bench program now sets the ALATCH bit, which works in both cases.
+- **Zephyr showed three more differences between the emulator and a real RP2040,** in the system timer, USB and I2C. They are corrected in `sim/emulator/repl.mjs`.
 
 ### Results of stages 3 and 4
 
@@ -154,6 +155,7 @@ python3 sim/test_models.py                # needs ngspice
 python3 sim/test_circuit.py               # needs ngspice and KiCad 7
 python3 sim/test_noise.py                 # needs ngspice and KiCad 7
 cd sim/emulator && npm ci && npm test     # needs Node.js
+npm run firmware                          # same folder; build the firmware first
 ```
 
 - **On every push to a pull request,** unless only documentation changed.
