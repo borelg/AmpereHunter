@@ -94,7 +94,7 @@ def dual_nmos(name):
 RP = [("5V", 1, "R", 97, "power_out"), ("GND", 2, "B", 0, "power_in"), ("3V3", 3, "R", 80, "power_out"),
       ("GP29", 4, "R", 85, "bidirectional"), ("GP28", 5, "R", 84, "bidirectional"), ("GP27", 6, "R", 83, "bidirectional"),
       ("GP26", 7, "R", 82, "bidirectional"), ("GP15", 8, "R", 87, "bidirectional"), ("GP14", 9, "R", 88, "bidirectional")]
-RP += [(f"GP{13 - i}", 10 + i, "R", 95 - i, "bidirectional") for i in range(6)]
+RP += [(f"GP{13 - i}", 10 + i, "R" if i < 2 else "L", (95 if i < 2 else 96) - i, "bidirectional") for i in range(6)]
 RP += [(f"GP{7 - i}", 16 + i, "L", 89 - i, "bidirectional") for i in range(8)]
 
 
@@ -216,8 +216,8 @@ def power(name, x, y, rot=0):
     symbol("power:" + name, ref, name, x, y, rot, val_at=off, show_value=name == "GND")
 
 
-R06, C06 = "Resistor_SMD:R_0603_1608Metric", "Capacitor_SMD:C_0603_1608Metric"
-RPACK, HDR = "Resistor_SMD:R_Array_Convex_4x0603", "Connector_PinHeader_2.54mm:PinHeader_1x"
+R08, C08 = "Resistor_SMD:R_0805_2012Metric", "Capacitor_SMD:C_0805_2012Metric"
+HDR = "Connector_PinHeader_2.54mm:PinHeader_1x"
 FLAT = dict(ref_at=(0, -1.1), val_at=(0, 1.3))           # horizontal parts: text above and below
 SIDE = dict(ref_at=(.8, -.5), val_at=(.8, .5), justify="left")
 
@@ -240,11 +240,11 @@ def draw():
     power("PWR_FLAG", 25, 31); tag("VIN", 32, 31, 90)
     symbol("Device:R", "R1", "0.05R 1%", 35.5, 31, 90, footprint="Resistor_SMD:R_2512_6332Metric", **FLAT)
     wire((37, 31), (44, 31)); label("A", 38.5, 31)
-    symbol("Device:R", "R2", "1R 1%", 45.5, 31, 90, footprint="Resistor_SMD:R_1206_3216Metric", **FLAT)
+    symbol("Device:R", "R2", "1R 1%", 45.5, 31, 90, footprint="Resistor_SMD:R_0805_2012Metric", **FLAT)
     wire((47, 31), (54, 31)); label("B", 48.5, 31)
     symbol("Device:R", "R3", "100R 1%", 55.5, 31, 90, footprint="Resistor_SMD:R_0805_2012Metric", **FLAT)
     wire((57, 31), (71, 31)); tag("OUT", 71, 31)
-    symbol("Device:C", "C1", "10uF 16V", 66, 33.5, footprint="Capacitor_SMD:C_1206_3216Metric",
+    symbol("Device:C", "C1", "10uF 16V", 66, 33.5, footprint="Capacitor_SMD:C_0805_2012Metric",
            ref_at=(1.1, -.5), val_at=(1.1, .7), justify="left")
     wire((66, 31), (66, 32)); ground(66, 35)
     symbol("Device:Q_PMOS_GSD", "Q2", "DMP2035U", 55.5, 23, 90, footprint="Package_TO_SOT_SMD:SOT-23", ref_at=(0, -2.9), val_at=(0, -2))
@@ -261,21 +261,21 @@ def draw():
     block("Sensor", 3, 41, 56, 72)
     symbol(PROJECT + ":INA228", "U1", "INA228", 30, 60, footprint="Package_SO:VSSOP-10_3x3mm_P0.5mm", ref_at=(-2.4, -4.6), val_at=(1.2, 4.6),
            justify="left")
-    symbol("Device:R", "R11", "10R", 18.5, 61, 270, footprint=R06, ref_at=(-1, -.8), val_at=(1.1, -.8))
-    symbol("Device:R", "R12", "10R", 18.5, 64, 270, footprint=R06, ref_at=(-1, -.8), val_at=(1.1, -.8))
-    symbol("Device:C", "C5", "1uF", 23, 62.5, 180, footprint=C06, ref_at=(-1, -.4), val_at=(-1, .5), justify="right")
+    symbol("Device:R", "R11", "10R", 18.5, 61, 270, footprint=R08, ref_at=(-1, -.8), val_at=(1.1, -.8))
+    symbol("Device:R", "R12", "10R", 18.5, 64, 270, footprint=R08, ref_at=(-1, -.8), val_at=(1.1, -.8))
+    symbol("Device:C", "C5", "1uF", 23, 62.5, 180, footprint=C08, ref_at=(-1, -.4), val_at=(-1, .5), justify="right")
     tag("VIN", 17, 61, 180); tag("OUT", 17, 64, 180)
     wire((20, 61), (26, 61)); wire((20, 64), (25, 64), (25, 62), (26, 62)); dot((23, 61), (23, 64))
     label("SNS+", 23.2, 61); label("SNS-", 23.2, 64)
     wire((26, 57), (25, 57)); tag("VIN", 25, 57, 180)
-    symbol("Device:R", "R13", "10R", 30, 50.5, footprint=R06, **SIDE); tag("3V3", 30, 49, 90)
+    symbol("Device:R", "R13", "10R", 30, 50.5, footprint=R08, **SIDE); tag("3V3", 30, 49, 90)
     wire((30, 52), (30, 55)); wire((30, 53), (37, 53)); dot((30, 53), (34, 53)); label("3V3A", 31, 53); power("PWR_FLAG", 34, 53)
-    symbol("Device:C", "C4", "1uF", 37, 54.5, 180, footprint=C06, ref_at=(1, -.4), val_at=(1, .5), justify="left"); ground(37, 56)
+    symbol("Device:C", "C4", "1uF", 37, 54.5, 180, footprint=C08, ref_at=(1, -.4), val_at=(1, .5), justify="left"); ground(37, 56)
     ground(30, 65)
     wire((34, 57), (35.5, 57), (35.5, 58)); wire((34, 58), (35.5, 58)); dot((35.5, 58)); ground(35.5, 58)
     for name, y, x, ref in (("SDA", 60, 43, "R9"), ("SCL", 61, 47, "R10")):
         wire((34, y), (50, y)); tag(name, 50, y)
-        symbol("Device:R", ref, "2.2k", x, 56.5, footprint=R06, **SIDE)
+        symbol("Device:R", ref, "2.2k", x, 56.5, footprint=R08, **SIDE)
         wire((x, 58), (x, y)); dot((x, y)); tag("3V3", x, 55, 90)
     wire((34, 63), (50, 63)); tag("ALERT", 50, 63)
     note("R11 and R12 connect to the edge of R1 and Q1 with\nseparate thin tracks (Kelvin sensing).", 5, 70)
@@ -283,49 +283,55 @@ def draw():
     # ---- Wake-up detector
     block("Wake-up detector: trips at 1 % of VIN", 58, 41, 97, 72)
     symbol(PROJECT + ":TLV7021", "U2", "TLV7021", 78, 60, footprint="Package_TO_SOT_SMD:SOT-23-5", ref_at=(1.2, -2), val_at=(1.2, 2), justify="left")
-    symbol("Device:R", "R6", "1k 1%", 67, 54.5, footprint=R06, **SIDE)
-    symbol("Device:R", "R7", "100k 1%", 67, 64.5, 180, footprint=R06, ref_at=(.8, -.5), val_at=(.8, .5), justify="left")
+    symbol("Device:R", "R6", "1k 1%", 67, 54.5, footprint=R08, **SIDE)
+    symbol("Device:R", "R7", "100k 1%", 67, 64.5, 180, footprint=R08, ref_at=(.8, -.5), val_at=(.8, .5), justify="left")
     wire((67, 56), (67, 63)); wire((67, 61), (75, 61)); dot((67, 61)); label("REF", 68, 61); ground(67, 66)
     wire((75, 59), (74, 59)); tag("OUT", 74, 59, 180)
     wire((67, 53), (67, 51), (84, 51), (84, 53)); wire((77, 51), (77, 57)); dot((77, 51), (71, 51)); tag("VIN", 71, 51, 90)
-    symbol("Device:C", "C2", "100nF", 84, 54.5, 180, footprint=C06, ref_at=(1, -.4), val_at=(1, .5), justify="left"); ground(84, 56)
+    symbol("Device:C", "C2", "100nF", 84, 54.5, 180, footprint=C08, ref_at=(1, -.4), val_at=(1, .5), justify="left"); ground(84, 56)
     ground(77, 63)
     wire((81, 60), (91, 60)); tag("CMP", 91, 60); dot((89, 60))
-    pack("RN3", "10k", 3, 89, 56.5); wire((89, 58), (89, 60)); tag("3V3", 89, 55, 90)
+    symbol("Device:R", "R14", "10k", 89, 56.5, footprint=R08, **SIDE); wire((89, 58), (89, 60)); tag("3V3", 89, 55, 90)
 
     # ---- Gate drivers
     block("Gate drivers: Q1 on by default", 99, 41, 146, 72)
-    for x, gate, drive, up, unit in ((108, "G1", "QH", 4, 2), (134, "G2", "QM", 1, 1)):
-        pack("RN3", "10k", up, x + 1, 52.5); tag("VIN", x + 1, 51, 90)
+    for x, gate, drive, ref, unit in ((108, "G1", "QH", "R4", 2), (134, "G2", "QM", "R5", 1)):
+        symbol("Device:R", ref, "10k", x + 1, 52.5, footprint=R08, **SIDE); tag("VIN", x + 1, 51, 90)
         symbol(PROJECT + ":2N7002DW", "Q3", "2N7002DW", x, 61, unit=unit, footprint="Package_TO_SOT_SMD:SOT-363_SC-70-6",
                ref_at=(2, -.5), val_at=(2, .5), justify="left")
         wire((x + 1, 54), (x + 1, 59)); wire((x + 1, 57), (x + 4, 57)); dot((x + 1, 57)); label(gate, x + 2, 57)
         ground(x + 1, 63)
         wire((x - 2, 61), (x - 5, 61)); tag(drive, x - 5, 61, 180)
-    pack("RN3", "10k", 2, 104.5, 56.5); wire((104.5, 58), (104.5, 61)); dot((104.5, 61)); tag("3V3", 104.5, 55, 90)
+    symbol("Device:R", "R8", "10k", 104.5, 56.5, footprint=R08, **SIDE); wire((104.5, 58), (104.5, 61)); dot((104.5, 61)); tag("3V3", 104.5, 55, 90)
 
     # ---- Processor and logic port
-    block("Processor and logic port (3.3 V only)", 3, 75, 97, 104)
+    block("Processor, logic inputs and digital outputs (3.3 V only)", 3, 75, 97, 104)
     symbol("Connector:Conn_01x10_Pin", "J2", "LOGIC", 9, 86, footprint=HDR + "10_P2.54mm_Horizontal", ref_at=(0, -5.2), val_at=(0, 6.2))
     for i in range(8):
         y, x = 82 + i, 22 if i % 2 == 0 else 32
         wire((11, y), (x - 1.5, y)); wire((x + 1.5, y), (52, y))
         label(f"D{i}", 12, y); label(f"GP{i}", 47, y)
-        pack("RN1" if i < 4 else "RN2", "1k", i % 4 + 1, x, y, 90)
+        in_line(f"R{15 + i}", "1k", x, y)
     wire((11, 90), (12, 90)); ground(12, 90, 90); unused(11, 91)
+    symbol("Connector:Conn_01x05_Pin", "J3", "OUTPUTS", 9, 97, footprint=HDR + "05_P2.54mm_Horizontal", ref_at=(0, -3.2), val_at=(0, 4))
+    for i in range(4):
+        y, x = 95 + i, 22 if i % 2 == 0 else 32
+        wire((11, y), (x - 1.5, y)); wire((x + 1.5, y), (39 + i, y), (39 + i, 91 + i), (52, 91 + i))
+        label(f"DO{i}", 12, y); label(f"GP{8 + i}", 47, 91 + i)
+        in_line(f"R{23 + i}", "1k", x, y)
+    wire((11, 99), (12, 99)); ground(12, 99, 90)
     symbol(PROJECT + ":RP2040-Zero", "A1", "RP2040-Zero", 60, 90, footprint=PROJECT + ":RP2040-Zero", ref_at=(0, -11.8), val_at=(0, -.6))
     ground(60, 100); wire((60, 100), (63, 100)); power("PWR_FLAG", 63, 100)
     for name, y in (("3V3", 80), ("SDA", 82), ("SCL", 83), ("ALERT", 84), ("CMP", 85), ("QH", 87), ("QM", 88)):
         wire((68, y), (71, y)); tag(name, 71, y)
-    for y in (90, 91, 92, 93, 94, 95, 97):
+    for y in (94, 95, 97):
         unused(68, y)
     note("USB-C on the module: data, and power for the profiler only.\nThe target is powered from J1.", 72, 96)
 
 
-def pack(ref, value, element, x, y, rot=0):
-    """One of the four resistors of an array: low pin number at the bottom (or right), high at the top (or left)."""
-    where = dict(ref_at=(0, -.65), val_at=(0, .7), show_value=False, size=1) if rot else dict(SIDE)
-    symbol("Device:R_Pack04_Split", ref, "4x" + value, x, y, rot, element, RPACK, **where)
+def in_line(ref, value, x, y):
+    """A series resistor on one of many parallel wires. Pin 1 is on the right."""
+    symbol("Device:R", ref, value, x, y, 270, footprint=R08, ref_at=(0, -.65), val_at=(0, .7), show_value=False, size=1)
 
 
 def main():

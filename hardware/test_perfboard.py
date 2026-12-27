@@ -17,7 +17,7 @@ import layout  # noqa: E402
 # The PCB has filters that the perfboard does not. Their two sides count as one net.
 FILTERED = {"SNS+": "VIN", "SNS-": "OUT", "3V3A": "3V3"}
 
-# Perfboard pin: (part, pin) in the schematic. Q3 holds both gate drivers on the PCB, RN3 three resistors.
+# Perfboard pin: (part, pin) in the schematic. Q3 holds both gate drivers on the PCB.
 PINS = {
     "Q1.S1": ("Q1", 1), "Q1.S2": ("Q1", 2), "Q1.S3": ("Q1", 3), "Q1.G": ("Q1", 4),
     "Q1.D5": ("Q1", 5), "Q1.D6": ("Q1", 6), "Q1.D7": ("Q1", 7), "Q1.D8": ("Q1", 8),
@@ -31,15 +31,17 @@ PINS = {
     "J1.GND1": ("J1", 1), "J1.VIN": ("J1", 2), "J1.VOUT": ("J1", 3), "J1.GND2": ("J1", 4),
     "A1.GND": ("A1", 2), "A1.3V3": ("A1", 3), "A1.GP29": ("A1", 4), "A1.GP28": ("A1", 5), "A1.GP27": ("A1", 6),
     "A1.GP26": ("A1", 7), "A1.GP15": ("A1", 8), "A1.GP14": ("A1", 9), "J2.GND": ("J2", 9),
+    "J3.GND": ("J3", 5),
 }
 # Parts without polarity: both pins must match, in either order
-TWO_PINS = {**{r: ((r, 1), (r, 2)) for r in "R1 R2 R3 R6 R7 C1 C2 C3 F1".split()},
-            "R4": (("RN3", 4), ("RN3", 5)), "R5": (("RN3", 1), ("RN3", 8)), "R8": (("RN3", 2), ("RN3", 7))}
+TWO_PINS = {**{r: ((r, 1), (r, 2)) for r in "R1 R2 R3 R4 R5 R6 R7 R8 C1 C2 C3 F1".split()}}
 # Parts that are different on purpose: F1, D1 and C3 (see hardware/pcb/README.md)
-VALUES = {"R1": "0.05R 1%", "R2": "1R 1%", "R3": "100R 1%", "R6": "1k 1%", "R7": "100k 1%", "RN3": "4x10k",
+VALUES = {"R1": "0.05R 1%", "R2": "1R 1%", "R3": "100R 1%", "R6": "1k 1%", "R7": "100k 1%", "R4": "10k", "R5": "10k", "R8": "10k",
+          **{f"R{i}": "1k" for i in range(15, 27)},
           "C1": "10uF 16V", "C2": "100nF", "Q1": "FDS4465", "Q2": "DMP2035U", "U2": "TLV7021", "U1": "INA228"}
 SAME = {"R1": "0.05 ohm", "R2": "1 ohm", "R3": "100 ohm", "R6": "1k", "R7": "100k", "R4": "10k", "R5": "10k",
-        "R8": "10k", "C1": "10 uF", "C2": "100 nF", "Q1": "FDS4465", "Q2": "DMP2035U", "U2": "TLV7021"}
+        "R8": "10k", "C1": "10 uF", "C2": "100 nF", "Q1": "FDS4465", "Q2": "DMP2035U", "U2": "TLV7021",
+        **{f"R{i}": "1k" for i in range(15, 27)}}
 
 
 def schematic():
@@ -66,12 +68,18 @@ def differences(nets, drawn):
     out += [f"{ref}: perfboard and schematic join different nets" for ref, pins in TWO_PINS.items()
             if {of.get(f"{ref}.1"), of.get(f"{ref}.2")} != {there(*p) for p in pins}]
     for i in range(8):               # J2 - 1k - GPi in both
-        if not (drawn["J2", str(i + 1)] == f"D{i}" and drawn["A1", str(23 - i)] == f"GP{i}"
-                and of[f"J2.L{i}"] == of[f"RN1.L{i}"] and of[f"RN1.G{i}"] == of[f"A1.GP{i}"]):
+        r = f"R{15 + i}"
+        if not (drawn["J2", str(i + 1)] == drawn[r, "2"] == f"D{i}" and drawn["A1", str(23 - i)] == drawn[r, "1"] == f"GP{i}"
+                and of[f"J2.L{i}"] == of[f"{r}.2"] and of[f"{r}.1"] == of[f"A1.GP{i}"]):
             out.append(f"logic input {i} is different")
-    checked = set(PINS) | {f"{r}.{p}" for r in TWO_PINS for p in (1, 2)}
+    for i in range(4):               # J3 - 1k - GP8 to GP11 in both
+        r = f"R{23 + i}"
+        if not (drawn["J3", str(i + 1)] == drawn[r, "2"] == f"DO{i}" and drawn["A1", str(15 - i)] == drawn[r, "1"] == f"GP{8 + i}"
+                and of[f"J3.O{i}"] == of[f"{r}.2"] and of[f"{r}.1"] == of[f"A1.GP{8 + i}"]):
+            out.append(f"output {i} is different")
+    checked = set(PINS) | {f"{r}.{p}" for r in (*TWO_PINS, *(f"R{i}" for i in range(15, 27))) for p in (1, 2)}
     out += [f"{pin} is not compared" for pin in of
-            if pin not in checked and not pin.startswith(("J2.L", "RN1.", "A1.GP"))]
+            if pin not in checked and not pin.startswith(("J2.L", "J3.O", "A1.GP"))]
     return out
 
 
@@ -138,6 +146,11 @@ class FaultsAreCaught(unittest.TestCase):
         nets["A"], nets["OUT"] = ([p for p in nets["A"] if "Q1" not in p] + ["Q1.S1", "Q1.S2", "Q1.S3"],
                                   [p for p in nets["OUT"] if "Q1" not in p] + ["Q1.D5", "Q1.D6", "Q1.D7", "Q1.D8"])
         self.assertEqual(len(differences(nets, schematic()[0])), 7)
+
+    def test_swapped_outputs(self):
+        nets = layout.NETS
+        nets["O0"], nets["O1"] = ["J3.O1", "R23.2"], ["J3.O0", "R24.2"]
+        self.assertEqual(len(differences(nets, schematic()[0])), 2)
 
 
 if __name__ == "__main__":

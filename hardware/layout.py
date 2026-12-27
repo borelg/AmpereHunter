@@ -22,15 +22,11 @@ A1.update({n: (13, 1 + i) for i, n in
            enumerate("5V GND 3V3 GP29 GP28 GP27 GP26 GP15 GP14".split())})
 A1.update({f"GP{9 + i}": (8 + i, 9) for i in range(5)})
 
-RN1 = {}
-for _i in range(8):
-    RN1[f"L{_i}"] = (2, 1 + _i)
-    RN1[f"G{_i}"] = (5, 1 + _i)
-
 PARTS = {
     "A1": ("RP2040-Zero", A1),
     "J1": ("MEASURE", {"GND1": (26, 17), "VIN": (26, 16), "VOUT": (26, 15), "GND2": (26, 14)}),
-    "J2": ("LOGIC", {**{f"L{i}": (0, 1 + i) for i in range(8)}, "GND": (0, 9), "nc": (0, 10)}),
+    "J2": ("LOGIC", {**{f"L{i}": (0, 1 + i) for i in range(8)}, "GND": (0, 9)}),
+    "J3": ("OUTPUTS", {"GND": (0, 10), **{f"O{i}": (0, 11 + i) for i in range(4)}}),
     "F1": ("2.5 A PTC", {"1": (23, 19), "2": (21, 19)}),
     "D1": ("P6KE6.8A", {"K": (18, 21), "A": (23, 21)}),
     "C1": ("10 uF", {"1": (24, 14), "2": (24, 12)}),
@@ -38,7 +34,7 @@ PARTS = {
     "C3": ("10 uF", {"1": (20, 17), "2": (22, 17)}),
     "R1": ("0.05 ohm", {"1": (17, 18), "2": (9, 18)}),
     "R2": ("1 ohm", {"1": (7, 20), "2": (4, 20)}),
-    "R3": ("100 ohm", {"1": (1, 13), "2": (4, 13)}),
+    "R3": ("100 ohm", {"1": (4, 21), "2": (1, 21)}),
     "R4": ("10k", {"1": (9, 16), "2": (12, 16)}),
     "R5": ("10k", {"1": (13, 16), "2": (16, 16)}),
     "R6": ("1k", {"1": (17, 16), "2": (20, 16)}),
@@ -51,9 +47,11 @@ PARTS = {
                         "4": (0, 18), "D": (0, 17), "6": (0, 16)}),
     "U2": ("TLV7021", {"OUT": (16, 11), "GND": (17, 11), "IN+": (18, 11),
                        "IN-": (18, 14), "5": (17, 14), "V+": (16, 14)}),
-    "Q3": ("2N7000", {"S": (8, 12), "G": (9, 12), "D": (10, 12)}),
+    "Q3": ("2N7000", {"S": (9, 12), "G": (10, 12), "D": (11, 12)}),
     "Q4": ("2N7000", {"S": (12, 12), "G": (13, 12), "D": (14, 12)}),
-    "RN1": ("8 x 1k", RN1),
+    # In series with the logic inputs (R15 to R22) and the digital outputs (R23 to R26). Pin 2 faces the header
+    **{f"R{15 + i}": ("1k", {"1": (5, 1 + i), "2": (2, 1 + i)}) for i in range(8)},
+    **{f"R{23 + i}": ("1k", {"1": (4, 11 + i), "2": (1, 11 + i)}) for i in range(4)},
     "U1": ("INA228 module", {"GND": (19, 1), "3V3": (20, 1), "SDA": (21, 1),
                              "SCL": (22, 1), "ALERT": (23, 1)}),
 }
@@ -63,7 +61,7 @@ U1_POS = _u
 OFFGRID = {"U1.IN+": (_u[0] + 16.2, _u[1] + 21.59), "U1.IN-": (_u[0] + 9.2, _u[1] + 21.59)}
 
 NETS = {
-    "GND": ["J1.GND1", "J1.GND2", "A1.GND", "J2.GND", "D1.A", "C1.2", "C2.2", "C3.2", "R7.2",
+    "GND": ["J1.GND1", "J1.GND2", "A1.GND", "J2.GND", "J3.GND", "D1.A", "C1.2", "C2.2", "C3.2", "R7.2",
             "U1.GND", "U2.GND", "Q3.S", "Q4.S"],
     "SUPPLY": ["J1.VIN", "F1.1"],
     "VIN": ["F1.2", "D1.K", "C3.1", "R1.1", "R4.2", "R5.2", "R6.1", "C2.1", "U2.V+", "U1.IN+"],
@@ -82,8 +80,12 @@ NETS = {
     "G2": ["Q4.D", "R5.1", "Q2.G"],
 }
 for _i in range(8):
-    NETS[f"L{_i}"] = [f"J2.L{_i}", f"RN1.L{_i}"]
-    NETS[f"G{_i}P"] = [f"RN1.G{_i}", f"A1.GP{_i}"]
+    NETS[f"L{_i}"] = [f"J2.L{_i}", f"R{15 + _i}.2"]
+    NETS[f"G{_i}P"] = [f"R{15 + _i}.1", f"A1.GP{_i}"]
+
+for _i in range(4):
+    NETS[f"O{_i}"] = [f"J3.O{_i}", f"R{23 + _i}.2"]
+    NETS[f"G{8 + _i}P"] = [f"R{23 + _i}.1", f"A1.GP{8 + _i}"]
 
 THICK, THIN = 1.0, .6           # 1.0: at least 0.5 mm2 (AWG 20). 0.6: hook-up wire. 0.4: sense wire
 # (net, width, path) on the underside: insulated wire, soldered at every listed hole
@@ -101,9 +103,9 @@ UNDER = [
     # Medium and sleep ranges
     ("A", THIN, [(7, 18), (7, 20)]),
     ("B", THIN, [(4, 20), (1, 20), (1, 18), (0, 17)]),
-    ("B", THIN, [(0, 17), (1, 16), (1, 13)]),
+    ("B", THIN, [(4, 20), (4, 21)]),
     ("OUT", THIN, [(3, 18), (4, 17), (4, 16), (5, 15)]),
-    ("OUT", THIN, [(4, 13), (5, 15)]),
+    ("OUT", THIN, [(1, 21), (3, 18)]),
     # Sense wires: nothing else may join them on the way
     ("VIN", .4, [(17, 18), (18, 17), (21, 14), (21, 12), (22, 11)]),
     ("OUT", .4, [(6, 15), (6, 13), (17, 13), (18, 12), (20, 11)]),
@@ -115,10 +117,10 @@ UNDER = [
     ("OUT", THIN, [(18, 11), (19, 11), (20, 12), (20, 13), (21, 15)]),
     ("CMP", THIN, [(13, 4), (16, 4), (16, 11)]),
     # Gate drivers
-    ("G1", THIN, [(10, 12), (10, 14), (9, 16), (8, 15)]),
+    ("G1", THIN, [(11, 12), (11, 14), (9, 16), (8, 15)]),
     ("G2", THIN, [(14, 12), (14, 14), (13, 16)]),
-    ("G2", THIN, [(14, 12), (14, 11), (5, 11), (2, 14), (2, 15), (3, 16)]),
-    ("QH", THIN, [(13, 8), (12, 8), (11, 8), (9, 12)]),
+    ("G2", THIN, [(14, 14), (8, 12), (3, 16)]),
+    ("QH", THIN, [(13, 8), (12, 8), (11, 8), (10, 11), (10, 12)]),
     ("QH", THIN, [(12, 8), (12, 7)]),
     ("QM", THIN, [(13, 9), (13, 12)]),
     # Signal ground
@@ -127,8 +129,8 @@ UNDER = [
     ("GND", THIN, [(15, 10), (23, 10), (23, 12), (24, 12)]),
     ("GND", THIN, [(22, 13), (23, 12)]),
     ("GND", THIN, [(15, 10), (12, 10), (12, 12)]),
-    ("GND", THIN, [(12, 10), (8, 10), (8, 12)]),
-    ("GND", THIN, [(8, 10), (1, 10), (0, 9)]),
+    ("GND", THIN, [(12, 10), (10, 10), (9, 12)]),
+    ("GND", THIN, [(10, 10), (0, 10), (0, 9)]),
     # Sensor
     ("3V3", THIN, [(13, 3), (20, 3), (20, 1)]),
     ("3V3", THIN, [(13, 3), (9, 3), (9, 7)]),
@@ -139,6 +141,10 @@ UNDER = [
 for _i in range(8):
     UNDER.append((f"L{_i}", THIN, [(0, 1 + _i), (2, 1 + _i)]))
     UNDER.append((f"G{_i}P", THIN, [(5, 1 + _i), (7, 1 + _i)]))
+
+for _i in range(4):
+    UNDER.append((f"O{_i}", THIN, [(0, 11 + _i), (1, 11 + _i)]))
+    UNDER.append((f"G{8 + _i}P", THIN, [(4, 11 + _i), (7 + _i, 9)]))
 
 # (net, hole, module terminal) insulated wires on the top side
 TOP = [("VIN", (22, 11), "U1.IN+"), ("OUT", (20, 11), "U1.IN-")]
@@ -170,14 +176,14 @@ def adapter(ref):
 BODY = {  # outlines in mm: x, y, w, h
     "A1": (mm((7, 1))[0] - 1.38, mm((7, 1))[1] - 1.59, 18.0, 23.5), "U1": (_u[0], _u[1], 25.4, 25.4),
     "J1": (mm((26, 14))[0] + 1.5, mm((26, 14))[1] - 1.27, 2.54, 10.16),
-    "J2": (mm((0, 1))[0] - 4.04, mm((0, 1))[1] - 1.27, 2.54, 25.4),
+    "J2": (mm((0, 1))[0] - 4.04, mm((0, 1))[1] - 1.27, 2.54, 22.86),
+    "J3": (mm((0, 10))[0] - 4.04, mm((0, 10))[1] - 1.27, 2.54, 12.7),
     "F1": body("F1", 12, 3), "D1": body("D1", 7.6, 3.6),
     "C1": body("C1", 5.5, 3.5), "C2": body("C2", 4, 2.5), "C3": body("C3", 5.5, 3.5),
     "R1": body("R1", 15.5, 5),
-    **{r: body(r, 6.3, 2.5) for r in "R2 R3 R4 R5 R6 R7 R8".split()},
+    **{r: body(r, 6.3, 2.5) for r in PARTS if r[0] == "R" and r != "R1"},
     **{r: adapter(r) for r in ("Q1", "Q2", "U2")},
     **{r: (mm(PARTS[r][1]["G"])[0] - 2.4, mm(PARTS[r][1]["G"])[1] - 1.4, 4.8, 3.7) for r in ("Q3", "Q4")},
-    "RN1": (mm((2, 1))[0] + .61, mm((2, 1))[1] - 1.2, 6.4, 20.2),
 }
 STACKED = {("A1", "R8")}        # R8 lies under the RP2040-Zero, which is raised by its sockets
 
@@ -314,7 +320,7 @@ def draw(path):
                 ax.plot(*zip(*xy), color=col, lw=1.2 + 3.4 * max(0, w - .4), solid_joinstyle="round", alpha=.85)
                 ax.plot(*zip(*xy), "o", color=col, ms=4)
             ax.legend(handles=[Line2D([], [], color=COLORS[n], lw=3, label=n) for n in COLORS]
-                      + [Line2D([], [], color="#2e7d32", lw=3, label="logic")],
+                      + [Line2D([], [], color="#2e7d32", lw=3, label="logic and outputs")],
                       loc="upper center", bbox_to_anchor=(.5, -.02), ncol=9, fontsize=8, frameon=False)
         else:
             for net, h, t in TOP:
@@ -330,7 +336,7 @@ def draw(path):
                     ax.add_patch(Circle((x, y), .95, fc="none", ec="#d62828", lw=1.3, zorder=7))
             for n, h in PARTS["J1"][1].items():
                 ax.text(BOARD[0] + .8, mm(h)[1], n.rstrip("12"), fontsize=8, va="center")
-            for n, h in PARTS["J2"][1].items():
+            for n, h in [*PARTS["J2"][1].items(), *PARTS["J3"][1].items()]:
                 ax.text(-.8, mm(h)[1], n.replace("L", ""), fontsize=8, va="center", ha="right")
             ax.text(BOARD[0] / 2, -3.6, "Red circle: pin 1 of an adapter. Q3 and Q4: flat side towards the bottom edge. "
                     "R8 lies under A1.", fontsize=9, ha="center")

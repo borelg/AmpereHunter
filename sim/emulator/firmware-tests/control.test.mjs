@@ -57,7 +57,7 @@ test('commands: bad input is refused, and any command ends a stream', () => {
   device.machine.send('start\n');
   device.run(.1);
   device.machine.send('info\n');
-  device.machine.until(() => /"logic_us":10}\n$/.test(device.machine.text.slice(-20)) && device.machine.text.length > 5000);
+  device.machine.until(() => /"outputs":\[[^\]]*\]}\n$/.test(device.machine.text.slice(-60)) && device.machine.text.length > 5000);
   const length = device.machine.text.length;
   device.run(.1);
   assert.equal(device.machine.text.length, length, 'still streaming');

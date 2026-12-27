@@ -135,6 +135,7 @@ for x, gate, up, fet, pin in ((11, "G1", "R4 10k", "Q3", "GP15"), (18, "G2", "R5
         part(e.Resistor, (x - 1.3, g[1]), (x - 1.3, g[1] - 2.3), "R8 10k", "top")
         wire((x - 1.3, g[1] - 2.3), (x - .4, g[1] - 2.3))
         tag((x - .4, g[1] - 2.3), "3V3")
-text((-3, -17.8), "A1 RP2040-Zero: USB-C to the PC. J2 logic inputs 0 to 7 → RN1 8 × 1k → GP0 to GP7 (3.3 V only)."
+text((-3, -17.8), "A1 RP2040-Zero: USB-C to the PC. J2 logic inputs 0 to 7 → 1k each (R15 to R22) → GP0 to GP7 (3.3 V only)."
+     "\nJ3 digital outputs 0 to 3 ← 1k each (R23 to R26) ← GP8 to GP11: low, 3.3 V or off."
      "  J1 has a GND pin for the supply and one for the target; all grounds are common.", 11)
 d.save(out)

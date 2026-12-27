@@ -1,6 +1,6 @@
 # Firmware (Zephyr)
 
-Reads every INA228 conversion, about 11,900 per second, chooses the range, reads eight logic inputs 100,000 times per second and sends everything over USB.
+Reads every INA228 conversion, about 11,900 per second, chooses the range, reads eight logic inputs 100,000 times per second, controls four digital outputs and sends everything over USB.
 
 **Status:** complete for the current circuit and tested on an emulated RP2040. **Not tested on real hardware.** There is no PC software yet; until then, use a serial terminal or the [bench program](../docs/autorange-design.md#bench-test).
 
@@ -16,7 +16,10 @@ Send one line of text. The answer is one line of JSON, with `"ok":false` and an 
 |---|---|
 | `info` | firmware version, supply voltage, range and calibration |
 | `start` | same answer as `info`, then the data |
-| `stop` | end the data. Any other command also ends it |
+| `stop` | end the data. Any other command except `output` also ends it |
+| `output 0 low` | set output 0 to 3 (GP8 to GP11) to `low`, `high` or `off` (disconnected) |
+| `output 0 low 50` | the same for 50 ms (1 to 60,000), then back to the previous state |
+| `output off` | all outputs off |
 | `range auto` | automatic ranges, down to medium. Default |
 | `range auto fine` | automatic ranges, down to fine |
 | `range high`, `medium`, `fine` | one fixed range |
@@ -26,6 +29,12 @@ Send one line of text. The answer is one line of JSON, with `"ok":false` and an 
 | `cal reset` | forget the calibration |
 
 `zero` and `cal` measure for 10 s; add another number of seconds at the end if needed. Range and inputs return to their defaults after a restart.
+
+**Outputs:**
+
+- They work during a capture too. Then there is no answer: the data contains the change instead. A wrong `output` command ends the capture with an error.
+- They are off after start-up, and go off when the program on the PC closes the port. Keep the port open for as long as an output is needed.
+- `high` is refused if the target's supply is below 3 V, because the output would then feed the target. During a capture, the supply measured at its start counts.
 
 **When to use the fine range:** to see detail during sleep, with 0.08 µA of noise per sample instead of 7 µA. **It hides short pulses:** with 20 µF in the target, a pulse of 1 ms can read up to 84 % low ([simulated](../docs/simulation-plan.md)). Averages of long sleep phases are good in both modes.
 
@@ -38,11 +47,13 @@ After the line of JSON come frames of 2.56 ms. All numbers are little-endian.
 | Bytes | Content |
 |---|---|
 | 2 | `AH` |
-| 1 | type: 0 data, 1 end. After an end frame comes the answer to the command that ended the data |
+| 1 | type: 0 data, 1 end, 2 output change. After an end frame comes the answer to the command that ended the data |
 | 1 | number of current samples, n |
 | 4 | frame number, from 0. A gap means lost frames: the PC was too slow |
-| 256 | logic inputs, one byte every 10 µs, GP0 in bit 0. Not in an end frame |
+| 256 | logic inputs, one byte every 10 µs, GP0 in bit 0. Only in a data frame |
 | 4 × n | current samples |
+
+**An output change** has only the first 8 bytes. Instead of n, it holds the new state of all outputs, two bits each, output 0 in bits 0 and 1: 0 off, 1 low, 2 high. Instead of the frame number, it holds the logic reading at which the change happened, counted from the start: reading 256 is the first one of frame 1. It can arrive before or after the frame it belongs to. The states at the start are in the answer to `start`, as `outputs`.
 
 A current sample is a 32-bit word:
 
@@ -76,15 +87,19 @@ Emulated RP2040 with the simulated circuit around it:
 | Logic changes seen on 8 inputs | all of 12,986 | all |
 | Logic against current, largest shift | 0.04 ms | 0.1 ms |
 | Comparator to Q1 gate signal | 0.02 µs | 2 µs |
-| Phases of 1 ms, 1 to 300 mA, up to 20 µF in the target, error | 7 % | 15 % |
-| Sleep of 8 µA between bursts of 300 mA, error | under 0.2 µA | 2.3 µA |
+| Phases of 1 ms, 1 to 300 mA, up to 20 µF in the target, error | 3 % | 15 % |
+| Sleep of 8 µA between bursts of 300 mA, error | 0.2 µA | 2.3 µA |
+| Output changes recorded during a capture | all of 32 | all |
+| Recorded time of an output change, error | 0.01 ms | 0.1 ms |
+| Samples lost while outputs change | 0 | 0 |
+| Output pulse of 1 to 50 ms, error | 0.09 ms | 1 ms |
 
-These use one typical device. The range logic also passes with [random devices](../docs/simulation-plan.md#results-of-stage-5).
+These use one typical device, except the 1 ms phases, which use C1 from 5 to 10 µF. The range logic also passes with [random devices](../docs/simulation-plan.md#results-of-stage-5).
 
 ## Design
 
 - **`ranges.c`** decides about ranges and has no hardware access. The tests also compile it for the PC.
-- **`capture.c`** reads the sensor and drives the MOSFETs. Programmable I/O turns on Q1 when the comparator trips, without the processor. Logic inputs are stored by programmable I/O and DMA.
+- **`capture.c`** reads the sensor and drives the MOSFETs and outputs. Programmable I/O turns on Q1 when the comparator trips, without the processor. Logic inputs are stored by programmable I/O and DMA.
 - **`main.c`** handles commands, calibration and USB.
 - **The sensor is read by our own interrupt routine.** Zephyr's I2C driver would use 100 % of the processor.
 - **The bus speed is corrected in the board overlay.** Zephyr 4.4 would run it at 1.8 MHz instead of 1 MHz.

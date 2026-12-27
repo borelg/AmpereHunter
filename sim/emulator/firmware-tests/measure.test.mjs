@@ -79,8 +79,9 @@ test('without the comparator the firmware still reaches the high range', () => {
 test('phases of 1 ms, split by a logic input', () => {
   for (const [target, limit] of [[0, .15], [20e-6, .15], [100e-6, null]]) {
     let worst = 0;
-    for (const amps of [1e-3, 3e-3, .02, .3]) {
-      const device = new Device({ load: 8e-6, noise: NOISE, cap: 8.5e-6 + target }), { board, machine } = device;
+    // C1 differs from the 7.5 uF that the firmware expects, and the phases begin at different points of a sample
+    for (const [amps, c1] of [1e-3, 3e-3, .02, .3].flatMap((a) => [[a, 5e-6], [a, 10e-6]])) {
+      const device = new Device({ load: 8e-6, noise: NOISE, cap: c1 + target }), { board, machine } = device;
       const result = device.capture(() => {
         device.run(.03);
         for (let i = 0; i < 4; i++) {
@@ -89,7 +90,7 @@ test('phases of 1 ms, split by a logic input', () => {
           device.run(.001);
           board.setLoad(8e-6);
           machine.mcu.gpio[0].setInputValue(false);
-          device.run(.02);
+          device.run(.02 + i * 2.1e-5);
         }
       });
       worst = Math.max(worst, Math.abs(average(result, (level) => level & 1) / amps - 1));

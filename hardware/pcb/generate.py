@@ -23,6 +23,7 @@ P = 2.54
 
 L = [f"D{i}" for i in range(8)]
 G = [f"GP{i}" for i in range(8)]
+O = [f"DO{i}" for i in range(4)]         # digital outputs, on GP8 to GP11
 HDR, RES, CAP = "Connector_PinHeader_2.54mm", "Resistor_SMD", "Capacitor_SMD"
 
 # ref: (library, footprint, value, x, y, rotation, {pad: net})
@@ -30,14 +31,15 @@ PARTS = {
     # RP2040-Zero, soldered in through pin strips. Position: centre of its 5V pin. USB-C faces the left edge.
     "A1": ("ampere_hunter", "RP2040-Zero", "RP2040-Zero", ZX, ZB, 0,
            {**dict(zip("23456789", ["GND", "3V3", "CMP", "ALERT", "SCL", "SDA", "QH", "QM"])),
-            **{str(23 - i): G[i] for i in range(8)}}),
+            **{str(23 - i): G[i] for i in range(8)}, **{str(15 - i): f"GP{8 + i}" for i in range(4)}}),
     # Logic port along the top edge, with its series resistors
     "J2": (HDR, "PinHeader_1x10_P2.54mm_Horizontal", "LOGIC", 8.9, 4.2, 90,
            {**{str(i + 1): L[i] for i in range(8)}, "9": "GND"}),
-    "RN1": (RES, "R_Array_Convex_4x0603", "4x1k", 10.2, 9.6, 90,
-            {**{str(8 - i): L[i] for i in range(4)}, **{str(1 + i): G[i] for i in range(4)}}),
-    "RN2": (RES, "R_Array_Convex_4x0603", "4x1k", 20.6, 9.6, 90,
-            {**{str(8 - i): L[4 + i] for i in range(4)}, **{str(1 + i): G[4 + i] for i in range(4)}}),
+    **{f"R{15 + i}": (RES, "R_0805_2012Metric", "1k", 8.9 + P * i, 8.75, 90, {"1": G[i], "2": L[i]}) for i in range(8)},
+    # Digital outputs, also on the top edge
+    "J3": (HDR, "PinHeader_1x05_P2.54mm_Horizontal", "OUTPUTS", 35.5, 4.2, 90,
+           {**{str(i + 1): O[i] for i in range(4)}, "5": "GND"}),
+    **{f"R{23 + i}": (RES, "R_0805_2012Metric", "1k", 26.3, ZB - 6 * P + P * i, 0, {"1": f"GP{8 + i}", "2": O[i]}) for i in range(4)},
     # Measurement port on the right edge
     "J1": (HDR, "PinHeader_1x04_P2.54mm_Horizontal", "MEASURE", W - 4.2, 18.19, 0,
            {"1": "GND", "2": "SUPPLY", "3": "OUT", "4": "GND"}),
@@ -48,32 +50,34 @@ PARTS = {
     "R1": (RES, "R_2512_6332Metric", "0.05R 1%", 49, 12.5, 270, {"1": "VIN", "2": "A"}),
     "Q1": ("Package_SO", "SOIC-8_3.9x4.9mm_P1.27mm", "FDS4465", 49, 20.5, 90,
            {**{p: "OUT" for p in "123"}, "4": "G1", **{p: "A" for p in "5678"}}),
-    "R2": (RES, "R_1206_3216Metric", "1R 1%", 55, 18.3, 270, {"1": "A", "2": "B"}),
+    "R2": (RES, "R_0805_2012Metric", "1R 1%", 55, 18.3, 270, {"1": "A", "2": "B"}),
     "Q2": ("Package_TO_SOT_SMD", "SOT-23", "DMP2035U", 55, 23.2, 90, {"1": "G2", "2": "OUT", "3": "B"}),
     "R3": (RES, "R_0805_2012Metric", "100R 1%", 58.5, 22.7, 270, {"1": "B", "2": "OUT"}),
-    "C1": (CAP, "C_1206_3216Metric", "10uF 16V", 62.3, 27.9, 270, {"1": "OUT", "2": "GND"}),
+    "C1": (CAP, "C_0805_2012Metric", "10uF 16V", 62.3, 27.9, 270, {"1": "OUT", "2": "GND"}),
     # Sensor, its input filter (R11, R12, C5) and supply filter (R13, C4)
     "U1": ("Package_SO", "VSSOP-10_3x3mm_P0.5mm", "INA228", 39.5, 14.5, 0,
            {"1": "GND", "2": "GND", "3": "ALERT", "4": "SDA", "5": "SCL", "6": "3V3A", "7": "GND", "8": "VIN",
             "9": "SNS-", "10": "SNS+"}),
-    "R11": (RES, "R_0603_1608Metric", "10R", 44.25, 11.45, 0, {"1": "SNS+", "2": "VIN"}),
-    "R12": (RES, "R_0603_1608Metric", "10R", 44.25, 16.05, 0, {"1": "SNS-", "2": "OUT"}),
-    "C5": (CAP, "C_0603_1608Metric", "1uF", 44.35, 13.75, 90, {"1": "SNS-", "2": "SNS+"}),
-    "C4": (CAP, "C_0603_1608Metric", "1uF", 40.5, 17.45, 0, {"1": "GND", "2": "3V3A"}),
-    "R13": (RES, "R_0603_1608Metric", "10R", 40.5, 19.15, 0, {"1": "3V3", "2": "3V3A"}),
-    "R9": (RES, "R_0603_1608Metric", "2.2k", 31, 15.3, 0, {"1": "3V3", "2": "SDA"}),
-    "R10": (RES, "R_0603_1608Metric", "2.2k", 31, 17.3, 0, {"1": "3V3", "2": "SCL"}),
+    "R11": (RES, "R_0805_2012Metric", "10R", 44.4, 11.1, 0, {"1": "SNS+", "2": "VIN"}),
+    "R12": (RES, "R_0805_2012Metric", "10R", 44.4, 16.4, 0, {"1": "SNS-", "2": "OUT"}),
+    "C5": (CAP, "C_0805_2012Metric", "1uF", 44.4, 13.75, 90, {"1": "SNS-", "2": "SNS+"}),
+    "C4": (CAP, "C_0805_2012Metric", "1uF", 40.5, 17.3, 0, {"1": "GND", "2": "3V3A"}),
+    "R13": (RES, "R_0805_2012Metric", "10R", 40.5, 19.25, 0, {"1": "3V3", "2": "3V3A"}),
+    "R9": (RES, "R_0805_2012Metric", "2.2k", 31.8, 15.3, 0, {"1": "3V3", "2": "SDA"}),
+    "R10": (RES, "R_0805_2012Metric", "2.2k", 31.8, 17.3, 0, {"1": "3V3", "2": "SCL"}),
     # Wake-up detector
     "U2": ("Package_TO_SOT_SMD", "SOT-23-5", "TLV7021", 44, 27.5, 180,
            {"1": "CMP", "2": "GND", "3": "OUT", "4": "REF", "5": "VIN"}),
-    "R6": (RES, "R_0603_1608Metric", "1k 1%", 39.6, 26.55, 0, {"1": "VIN", "2": "REF"}),
-    "R7": (RES, "R_0603_1608Metric", "100k 1%", 39.6, 24.65, 0, {"1": "GND", "2": "REF"}),
-    "C2": (CAP, "C_0603_1608Metric", "100nF", 39.6, 28.45, 0, {"1": "GND", "2": "VIN"}),
-    # Gate drivers. RN3 holds R5 (gate of Q2), R8 (Q1 on by default), the comparator pull-up and R4 (gate of Q1)
+    "R6": (RES, "R_0805_2012Metric", "1k 1%", 39.6, 26.55, 0, {"1": "VIN", "2": "REF"}),
+    "R7": (RES, "R_0805_2012Metric", "100k 1%", 39.6, 24.65, 0, {"1": "GND", "2": "REF"}),
+    "C2": (CAP, "C_0805_2012Metric", "100nF", 39.6, 28.5, 0, {"1": "GND", "2": "VIN"}),
+    # Gate drivers. R8 keeps Q1 on by default, R14 is the comparator's pull-up
     "Q3": ("Package_TO_SOT_SMD", "SOT-363_SC-70-6", "2N7002DW", 50.5, 32.5, 0,
            {"1": "GND", "2": "QM", "3": "G1", "4": "GND", "5": "QH", "6": "G2"}),
-    "RN3": (RES, "R_Array_Convex_4x0603", "4x10k", 54.5, 32.5, 0,
-            {"1": "G2", "2": "QH", "3": "CMP", "4": "G1", "5": "VIN", "6": "3V3", "7": "3V3", "8": "VIN"}),
+    "R5": (RES, "R_0805_2012Metric", "10k", 55.2, 30.3, 180, {"1": "VIN", "2": "G2"}),
+    "R8": (RES, "R_0805_2012Metric", "10k", 55.2, 32.2, 180, {"1": "3V3", "2": "QH"}),
+    "R14": (RES, "R_0805_2012Metric", "10k", 55.2, 34.1, 180, {"1": "3V3", "2": "CMP"}),
+    "R4": (RES, "R_0805_2012Metric", "10k", 55.2, 36.0, 180, {"1": "VIN", "2": "G1"}),
 }
 HOLES = [(4, 4), (W - 4, 4), (4, H - 4), (W - 4, H - 4)]
 
@@ -93,23 +97,26 @@ FRONT = [  # text, x, y, size, justify (l, c, r)
     ("v2 prototype  CERN-OHL-P-2.0", 8.5, 41.2, .8, "l"),
     ("GND", 64.3, 18.19, 1.0, "r"), ("VIN", 64.3, 20.73, 1.0, "r"), ("VOUT", 64.3, 23.27, 1.0, "r"),
     ("GND", 66.8, 28.6, 1.0, "c"),
-    ("SENSOR", 38.6, 10.1, .9, "c"), ("WAKE-UP", 40.8, 22.7, .9, "c"), ("RANGE SWITCH", 52.2, 36.8, .9, "c"),
+    ("SENSOR", 38.6, 10.1, .9, "c"), ("WAKE-UP", 40.8, 22.7, .9, "c"), ("RANGE SWITCH", 45.6, 35.2, .9, "c"),
     ("1.8 - 5 V   2 A MAX", 53, 40.2, 1.1, "c"),
-    ("LOGIC 3.3 V", 38.6, 4.2, 1.0, "c"),
-] + [(str(i), 8.9 + P * i, 6.35, .9, "c") for i in range(8)] + [("G", 8.9 + P * 8, 6.35, .9, "c"), ("nc", 8.9 + P * 9, 6.35, .8, "c")]
+    ("INPUTS", 4.3, 8.4, .8, "c"), ("3.3 V", 4.3, 9.7, .8, "c"), ("OUTPUTS 3.3 V", 40.6, 8.2, .8, "c"),
+] + [(str(i), 8.9 + P * i, 6.35, .9, "c") for i in range(8)] + [("G", 8.9 + P * 8, 6.35, .9, "c"), ("nc", 8.9 + P * 9, 6.35, .8, "c")] \
+  + [(t, 35.5 + P * i, 6.35, .9, "c") for i, t in enumerate("0123G")]
 BACK = [
     ("AMPERE HUNTER v2", 35, 8, 2.0, "c"), ("github.com/borelg/AmpereHunter", 35, 11, 1.0, "c"),
     ("VIN: clean supply, 1.8 to 5 V, 2 A max", 40, 16, 1.0, "c"),
     ("VOUT: to the target", 40, 18.2, 1.0, "c"),
-    ("LOGIC 0-7: 3.3 V max", 40, 20.4, 1.0, "c"),
+    ("INPUTS and OUTPUTS: 3.3 V only", 40, 20.4, 1.0, "c"),
     ("Connect USB before the supply", 40, 24, 1.0, "c"),
     ("UNTESTED PROTOTYPE", 35, 38, 1.2, "c")]
 # Reference texts that need a position of their own
-REFS = {"RN1": (6.6, 9.6), "RN2": (17, 9.6), "F1": (60.5, 6.6), "D1": (57.4, 13.6), "C3": (49.3, 3.6), "R1": (49, 12.5),
+REFS = {**{f"R{23 + i}": (26.3, ZB - 6.5 * P + P * i) for i in range(4)}, "F1": (60.5, 6.6), "D1": (57.4, 13.6), "C3": (49.3, 3.6), "R1": (49, 12.5),
         "Q1": (49, 20.5), "R2": (57.4, 17.6), "Q2": (52.2, 21.6), "R3": (58.5, 20.4), "C1": (64.5, 29.4), "U1": (39.5, 14.5),
-        "R11": (44.2, 10.1), "R12": (43.1, 17.5), "C5": (46.4, 13.7), "C4": (37.7, 17.3), "R13": (43.4, 19.15),
-        "R9": (28.3, 14.6), "R10": (28.3, 17.3), "U2": (44, 25.1), "R6": (36.1, 26.55), "R7": (36.8, 24.2),
-        "C2": (36.8, 28.45), "Q3": (47.9, 30.6), "RN3": (59, 32.5)}
+        "R11": (44.9, 9.7), "R12": (44.4, 17.9), "C5": (46.4, 13.7), "C4": (37.7, 17.3), "R13": (43.4, 19.25),
+        "R9": (31.8, 13.9), "R10": (31.8, 18.75), "U2": (44, 25.1), "R6": (36.1, 26.55), "R7": (36.8, 24.2),
+        "C2": (36.8, 28.45), "Q3": (47.9, 30.6), "R5": (59.6, 30.3), "R8": (59.6, 32.2),
+        "R14": (60, 34.1), "R4": (59.6, 36.0)}
+UPRIGHT = {f"R{15 + i}": (10.17 + P * i, 8.75) for i in range(8)}        # between the input resistors
 INNER = (pcbnew.In1_Cu, pcbnew.In2_Cu)
 F, B = pcbnew.F_Cu, pcbnew.B_Cu
 
@@ -173,6 +180,8 @@ class Board:
         r.SetTextSize(VECTOR2I(FromMM(.8), FromMM(.8))); r.SetTextThickness(FromMM(.12))
         if ref in REFS:
             r.SetPosition(pt(*REFS[ref])); r.SetTextAngleDegrees(0)
+        elif ref in UPRIGHT:
+            r.SetPosition(pt(*UPRIGHT[ref])); r.SetTextAngleDegrees(0)     # turns with the part
         else:
             r.SetVisible(False)
         return f
@@ -239,10 +248,16 @@ def route(k):
     pad, track, via = k.pad, k.track, k.via
     # --- Logic inputs: header, resistor, RP2040-Zero, all on the top layer
     for i in range(8):
-        rn, j = ("RN1", i) if i < 4 else ("RN2", i - 4)
-        (hx, hy), (rx, ry) = pad("J2", str(i + 1)), pad(rn, str(8 - j))
-        track(L[i], .25, *lane((hx, hy), 7.4 if j in (0, 3) else 5.9 + .5 * j, (rx, ry), min(.4, abs(hx - rx) / 2)))
-        track(G[i], .25, *lane(pad(rn, str(1 + j)), 11.5 + .5 * j, pad("A1", str(23 - i)), .4))
+        track(L[i], .25, pad("J2", str(i + 1)), pad(f"R{15 + i}", "2"))
+        (rx, ry), (ax, ay) = pad(f"R{15 + i}", "1"), pad("A1", str(23 - i))
+        track(G[i], .25, (rx, ry), (rx, 10.6), (ax, 13.1), (ax, ay))          # parallel, 0.9 mm apart
+
+    # --- Digital outputs: RP2040-Zero, resistor, header. They stay above the sensing area
+    for i in range(4):
+        track(f"GP{8 + i}", .25, pad("A1", str(15 - i)), pad(f"R{23 + i}", "1"))
+        (rx, ry), (hx, hy) = pad(f"R{23 + i}", "2"), pad("J3", str(i + 1))
+        x, y = 28.25 + .4 * i, 5.55 + .45 * i
+        track(O[i], .2, (rx, ry), (x - .3, ry), (x, ry - .3), (x, y + .4), (x + .4, y), (hx - .3, y), (hx, y - .3), (hx, hy))
 
     # --- Kelvin sensing: one thin track from the inner edge of each current pad, through the filter
     r1x, r1y = pad("R1", "1")
@@ -279,7 +294,7 @@ def route(k):
 
     # --- Wake-up detector
     track("VIN", .25, (37.9, 26.55), pad("R6", "1"))
-    track("VIN", .25, (41.55, 27.5), (41.55, 28.45))
+    track("VIN", .25, (41.55, 27.5), (41.55, 28.5))
     track("VIN", .3, pad("C2", "2"), pad("U2", "5"))
     track("REF", .25, pad("U2", "4"), pad("R6", "2"))
     track("REF", .25, pad("R6", "2"), pad("R7", "2"))
@@ -297,30 +312,29 @@ def route(k):
         via(net, ends[net])
     px, py = pad("U1", "3"); track("ALERT", .2, (px, py), ends["ALERT"])
     px, py = pad("U1", "4"); track("SDA", .2, (px, py), (36.4, py), (36.1, 15.3), ends["SDA"], pad("R9", "2"))
-    px, py = pad("U1", "5"); track("SCL", .2, (px, py), (36.4, py), (36.0, 15.9), ends["SCL"], (33.3, 15.9),
-                                   (31.9, 17.3), pad("R10", "2"))
+    px, py = pad("U1", "5"); track("SCL", .2, (px, py), (36.4, py), (36.0, 15.9), ends["SCL"], (33.5, 17.3),
+                                   pad("R10", "2"))
     cx, cy = pad("U2", "1")
     track("CMP", .2, *lane(pad("A1", "4"), 33.7, (44.7, 30), .4), layer=B); via("CMP", (44.7, 30))
     track("CMP", .2, (44.7, 30), (cx, 29.56), (cx, cy))
     track("CMP", .2, (44.3, 33.7), (45, 33), (52.6, 33), layer=B); via("CMP", (52.6, 33))
-    track("CMP", .2, (52.6, 33), (52.7, 32.9), pad("RN3", "3"))
+    rx, ry = pad("R14", "2"); track("CMP", .2, (52.6, 33), (52.6, 33.4), (53.3, ry), (rx, ry))
     # Range control
     x, y = pad("Q3", "2")
     track("QM", .2, *lane(pad("A1", "9"), 31.6, (47.2, 31.6), .4)[:3], (47.2, 31.6), (48.1, y), (x, y))
     track("QH", .2, *lane(pad("A1", "8"), 32.1, (45.6, 32.1), .4)[:3], (45.45, 32.1), (45.6, 32.25)); via("QH", (45.6, 32.25), (52.6, 32.1))
     track("QH", .2, (45.6, 32.25), (45.75, 32.1), (52.6, 32.1), layer=B)
     x, y = pad("Q3", "5")
-    track("QH", .2, (x, y), (52.2, y), (52.6, 32.1), pad("RN3", "2"))
+    track("QH", .2, (x, y), (52.2, y), (52.6, 32.1), (52.7, 32.2), pad("R8", "2"))
     # 3.3 V
     zx, zy = pad("A1", "3")
-    track("3V3", .4, *lane((zx, zy), 32.85, (36.4, 32.85), .6)[:3], (36.4, 32.85), (38.95, 35.4), (57, 35.4), (57.8, 34.6),
-          (57.8, 33.3), (57, 32.5), (55.4, 32.5))
-    track("3V3", .4, pad("RN3", "6"), pad("RN3", "7"))
-    via("3V3", (36.4, 32.85), (36.4, 19.15))
-    track("3V3", .4, (36.4, 32.85), (36.4, 19.15), layer=B)
-    track("3V3", .3, (36.4, 19.15), pad("R13", "1"))
+    track("3V3", .4, *lane((zx, zy), 32.85, (36.4, 32.85), .6)[:3], (36.4, 32.85), (41.15, 37.6), (57.5, 37.6), (58.1, 37),
+          (58.1, 34.7), (57.5, 34.1), pad("R14", "1"), pad("R8", "1"))
+    via("3V3", (36.4, 32.85), (36.4, 19.25))
+    track("3V3", .4, (36.4, 32.85), (36.4, 19.25), layer=B)
+    track("3V3", .3, (36.4, 19.25), pad("R13", "1"))
     r9, r10 = pad("R9", "1"), pad("R10", "1")
-    track("3V3", .3, (36.4, 19.15), (31.0, 19.15), (r10[0], 18.33), r10, r9)
+    track("3V3", .3, (36.4, 19.25), (r10[0] + .8, 19.25), (r10[0], 18.35), r10, r9)
 
     # --- Gate drivers: G1 (Q1) and G2 (Q2) cross under the current path on the bottom layer
     gx, gy = pad("Q1", "4")
@@ -328,18 +342,19 @@ def route(k):
     track("G1", .25, (gx, 21.2), (gx, 29.59), (50.5, 30), layer=B)
     x, y = pad("Q3", "3")
     track("G1", .2, (50.5, 30), (50.5, y - .4), (50.1, y), (x, y))
-    rx, ry = pad("RN3", "4")
-    track("G1", .2, (x, y), (x, 34.2), (x + .4, 34.6), (rx - .4, 34.6), (rx, 34.2), (rx, ry))
+    rx, ry = pad("R4", "2")
+    track("G1", .2, (x, y), (x, ry - .4), (x + .4, ry), (rx, ry))
     gx, gy = pad("Q2", "1")
     track("G2", .25, (gx, gy), (gx, 25.6)); via("G2", (gx, 25.6), (gx, 29.6))
     track("G2", .25, (gx, 25.6), (gx, 29.6), layer=B)
-    rx, ry = pad("RN3", "1")
+    rx, ry = pad("R5", "2")
     x, y = pad("Q3", "6")
-    track("G2", .25, (gx, 29.6), (gx, ry - .45), (rx, ry)); track("G2", .2, (x, y), (x + .55, ry), (rx, ry))
+    track("G2", .25, (gx, 29.6), (rx, ry)); track("G2", .2, (x, y), (52, y), (52 + y - ry, ry), (rx, ry))
     # Pull-up supply for both gates
-    via("VIN", (56.9, 10.7), (56.9, 31.3), (56.9, 33.7))
-    track("VIN", .3, (56.9, 10.7), (56.9, 33.7), layer=B)
-    track("VIN", .25, (56.9, 31.3), pad("RN3", "8")); track("VIN", .25, (56.9, 33.7), pad("RN3", "5"))
+    ends = [(57.2, pad(r, "1")[1]) for r in ("R5", "R4")]
+    via("VIN", (57.2, 10.7), *ends)
+    track("VIN", .3, (57.2, 10.7), ends[1], layer=B)
+    track("VIN", .25, ends[0], pad("R5", "1")); track("VIN", .25, ends[1], pad("R4", "1"))
     x, y = pad("Q3", "1"); track("GND", .25, (x, y), (x, 31)); via("GND", (x, 31))
     x, y = pad("Q3", "4"); track("GND", .25, (x, y), (x, 33.9)); via("GND", (x, 33.9), size=.5)
 

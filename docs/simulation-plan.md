@@ -139,7 +139,7 @@ What follows from this:
 
 ### Results of stage 5
 
-The [final firmware](../firmware/README.md), written with Zephyr, controls the simulated circuit on an emulated RP2040. F1 and F2 pass: Q1 follows the comparator within 0.02 µs, and none of 119,043 samples is lost in 10 s. All figures are in its [test results](../firmware/README.md#test-results).
+The [final firmware](../firmware/README.md), written with Zephyr, controls the simulated circuit on an emulated RP2040. F1 and F2 pass: Q1 follows the comparator within 0.02 µs, and none of 119,043 samples is lost in 10 s. The digital outputs pass too: every change during a capture is recorded within 0.01 ms, with no sample lost. All figures are in its [test results](../firmware/README.md#test-results).
 
 The range logic is also compiled for the PC and tested with the random devices of stage 4:
 
@@ -157,7 +157,7 @@ The range logic is also compiled for the PC and tested with the random devices o
 - **Range L should be an option, not the default.** It is needed only to see fine detail in sleep.
 - **The fuse has little margin at 2 A when hot.** It appears to hold only about 2.1 A at 50 °C; the current datasheet must confirm this.
 
-**Assumptions:** 0.05 Ω in the supply and its wires, C1 loses up to 30 % of its capacitance at 5 V, U2 can be twice as slow as typical, and the fuse is between 15 and 47 mΩ. Not modelled: radio interference, leakage, and heating of the parts by each other.
+**Assumptions:** 0.05 Ω in the supply and its wires, C1 (size 0805) loses up to half of its capacitance at 5 V, U2 can be twice as slow as typical, and the fuse is between 15 and 47 mΩ. Not modelled: radio interference, leakage, and heating of the parts by each other.
 
 ## Running it
 

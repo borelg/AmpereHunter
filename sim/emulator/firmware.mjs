@@ -43,13 +43,18 @@ export class Device {
   }
 }
 
-// The format in firmware/README.md. Return the settings, every sample and every logic reading.
+// The format in firmware/README.md. Return the settings, every sample, every logic reading and every output change.
 export function decode(bytes) {
   let at = bytes.indexOf('\n') + 1, ended = false, next = 0, missing = 0;
-  const info = JSON.parse(bytes.subarray(0, at)), samples = [], logic = [];
+  const info = JSON.parse(bytes.subarray(0, at)), samples = [], logic = [], changes = [];
   while (!ended) {
     if (bytes.toString('latin1', at, at + 2) !== 'AH') throw new Error(`no frame at byte ${at}`);
     const type = bytes[at + 2], count = bytes[at + 3], number = bytes.readUInt32LE(at + 4);
+    if (type === 2) {                                    // number: logic reading; count: two bits per output
+      changes.push({ at: number, outputs: [0, 2, 4, 6].map((shift) => ['off', 'low', 'high'][count >> shift & 3]) });
+      at += 8;
+      continue;
+    }
     missing += number - next;
     next = number + 1;
     at += 8;
@@ -63,7 +68,7 @@ export function decode(bytes) {
         end: (number * FRAME + (word >>> 24)) * info.logic_us });          // us since the start
     }
   }
-  return { info, samples, logic, missing, end: JSON.parse(bytes.subarray(at)) };
+  return { info, samples, logic, changes, missing, end: JSON.parse(bytes.subarray(at)) };
 }
 
 export function amps(info, raw, range) {

@@ -185,7 +185,7 @@ export class Machine {
   // ns until something happens without the processor. A stalled state machine only needs a look after each event.
   nextEvent() {
     const { clock, pio } = this.mcu;
-    let wait = clock.nanosToNextAlarm || Infinity;
+    let wait = clock.nextAlarm ? clock.nanosToNextAlarm : Infinity;      // 0: an event that is due now
     for (const block of pio) {
       if (block.stopped) continue;
       for (const machine of block.machines) {

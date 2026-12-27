@@ -16,7 +16,8 @@ There are two versions of the same circuit:
 |---|---|---|
 | Maximum current | 2 A, peaks to about 2.5 A | 2 A, peaks to about 2.5 A |
 | Size | 80 × 60 mm | 70 × 44 mm, 4 layers |
-| Components, without connectors | 20 | 25 |
+| Components, without connectors | 11, plus 20 resistors | 12, plus 26 resistors |
+| Small resistors and ceramic capacitors | ordinary through-hole | 0805 |
 | RP2040-Zero | plugged into sockets | soldered in |
 | Sensor | ready-made module | bare chip, with extra noise filters |
 | Connectors | pin headers, as on the PPK2 | pin headers, as on the PPK2 |
@@ -41,11 +42,13 @@ There are two versions of the same circuit:
 | U2, R6, R7 | detect a wake-up, so that the range changes in about 1 µs |
 | Q3, Q4, R4, R5, R8 | let the RP2040-Zero control Q1 and Q2; keep Q1 on while it starts |
 | C1, C2, C3 | supply short current peaks and filter noise |
-| RN1 | protects the logic inputs if a wire is connected wrongly |
+| R15 to R22 | protect the logic inputs if a wire is connected wrongly |
+| R23 to R26 | limit the current of the digital outputs |
 
 The [design document](autorange-design.md) explains the values, the range changes and the simulations.
 
-- **Logic inputs accept 3.3 V only.** A 5 V target needs a level converter.
+- **Logic inputs and digital outputs work at 3.3 V only.** A 5 V target needs a level converter.
+- **Digital outputs** operate the target's buttons and mode pins from a script: [how to connect them](#digital-outputs).
 - **Supply voltage** is measured before R1, so it does not add to the target's current.
 - **Zeroing** needs the target unplugged, because the circuit cannot switch it off.
 
@@ -53,7 +56,7 @@ The [design document](autorange-design.md) explains the values, the range change
 
 | Requirement | Status |
 |---|---|
-| S4: switch target power from a script | **not met.** The circuit has no power switch, and adding one would exceed 20 components |
+| S4: switch target power from a script | **not met.** The circuit has no power switch, and adding one needs more parts in the target's current path |
 | S5: target power off at start-up, off on a short circuit | **not met.** The target is powered as soon as the supply is connected; F1 limits a short circuit only if the supply can deliver enough current to trip it |
 | B1: through-hole parts and ready-made modules only | **partly met.** Q1, Q2 and U2 exist only as surface-mount chips and must be soldered onto adapter boards |
 
@@ -67,6 +70,20 @@ The [design document](autorange-design.md) explains the values, the range change
 **Above 1 A,** use short, thick wires on J1. Thin jumper wires get warm and lose voltage. Pin headers are commonly rated at 3 A per pin; check yours.
 
 **Protection has limits.** F1 is a slow resettable fuse: it holds 2.5 A and trips at 5 A at room temperature. A supply limited to less than 5 A may never trip it. D1 protects against a reversed supply only briefly if that supply can deliver more than about 2 A. A supply with an adjustable current limit is the safest choice.
+
+### Digital outputs
+
+J3 has four outputs. Each can be **low**, **high** (3.3 V) or **off**, which means disconnected. All start off, and go off again when the script ends or closes the port.
+
+| To do this | Use |
+|---|---|
+| press a button that connects to GND | `low` to press, `off` to release |
+| drive an input that has a pull-up resistor | `low` and `off`; also works for targets of 1.8 V |
+| drive any other input of a 3.3 V target | `low` and `high` |
+
+- **An output changes the reading slightly.** While it holds a pin low, current flows through the target's pull-up resistor and is measured: about 70 µA with 47 kΩ at 3.3 V. A real button does the same.
+- **High can feed the target past the meter.** If the target is off or below 3 V, current enters through its input pin, and the reading is too low. The firmware refuses `high` when the supply is below 3 V, but checks this only when the command arrives, or during a capture when the capture started. **Set outputs to `off` before removing the target's supply.**
+- **1 kΩ in series** limits a wrong connection to 3.3 mA on a 3.3 V target. It is not made to drive LEDs, relays or motors.
 
 ## Perfboard version
 
@@ -127,9 +144,9 @@ Noise and offset figures come from the [INA228 datasheet](https://www.ti.com/lit
 
 | Option | Shield parts | Noise in sleep | Current samples | Decision |
 |---|---|---|---|---|
-| **INA228, three ranges** | **20** | 0.08 µA | 10 kSPS | **selected** |
-| INA228, one range | 8 | 53 µA | 10 kSPS | rejected: sleep detail lost in noise; 1 A maximum |
-| Four ranges with separate amplifier and drivers | 45 | not calculated | 100 kSPS | rejected: too complex |
+| **INA228, three ranges** | **12** | 0.08 µA | 10 kSPS | **selected** |
+| INA228, one range | 8, with resistors | 53 µA | 10 kSPS | rejected: sleep detail lost in noise; 1 A maximum |
+| Four ranges with separate amplifier and drivers | 45, with resistors | not calculated | 100 kSPS | rejected: too complex |
 | STM32 internal amplifiers and a USB isolator | about 20 | not calculated | 100 kSPS | rejected: charger leakage would disturb low readings |
 
 The [design document](autorange-design.md#approach) compares other ways to switch ranges.
@@ -147,7 +164,7 @@ Many boards sold as RP2040-Zero are copies of the Waveshare original. Compare th
 
 ## Bill of materials (draft, perfboard version)
 
-Prices come from web searches in December 2026, and include VAT where the shop states it. The bench test needs everything except RN1.
+Prices come from web searches in December 2026, and include VAT where the shop states it. The bench test needs everything except R15 to R26.
 
 | Part | Price |
 |---|---|
@@ -159,7 +176,7 @@ Prices come from web searches in December 2026, and include VAT where the shop s
 | Q2: DMP2035U | about €1 (estimate) |
 | Adapter boards: one SO-8, two SOT-23-5/6 | about €5 (estimate) |
 | Q3, Q4: 2N7000 | about €1 (estimate) |
-| R2 to R8, and 8 × 1 kΩ isolated resistor network, DIP-16 | about €3 (estimate) |
+| R2 to R8, and R15 to R26: 12 × 1 kΩ; ordinary resistors of 0.25 W, R2 of 0.5 W | about €3 (estimate) |
 | F1 (such as MF-R250), D1 P6KE6.8A, C1 to C3 | about €3 (estimate) |
 | Perfboard, 6 × 8 cm | about €2 (estimate) |
 | Headers, sockets, wire | about €8 (estimate) |
@@ -179,7 +196,7 @@ The module's own shunt must be disconnected, because this circuit uses its own r
 
 - **[Firmware](../firmware/README.md):** written with Zephyr, tested on an emulated RP2040. It reads the sensor continuously over I2C and samples the logic inputs with the RP2040's programmable I/O. One clock timestamps both. Pull-down resistors can be enabled on unused inputs only, because on a used input they would draw current from the target.
 - **Transport:** the board's own USB port. Current and logic data together need about 1.5 Mbit/s, below the 12 Mbit/s bus speed.
-- **PC software:** documented protocol, Python library, command-line tool, phase reports and a simple live plot.
+- **PC software:** documented protocol, Python library, command-line tool and phase reports. All use is scripted; there is no live plot.
 - **Calibration:** zero offset plus one known current per range, checked with a basic multimeter (B3).
 
 ## Milestones
@@ -187,8 +204,8 @@ The module's own shunt must be disconnected, because this circuit uses its own r
 | # | Work | Done when |
 |---|---|---|
 | 1 | **Bench test** of the perfboard with the [test program](autorange-design.md#bench-test) | all 12 steps pass; noise, wake-up dip and PPK2 comparison support M1, M2 and M4 |
-| 2 | **Final firmware** and logic inputs | M3, M4, S1, U1, L1 and L2 pass; recommended sources tested; decision on S4 and S5 |
-| 3 | **PC software:** library, phase reports, export, plot | P1 to P5 pass |
+| 2 | **Final firmware**, logic inputs and digital outputs | M3, M4, S1, U1 and L1 to L5 pass; recommended sources tested; decision on S4 and S5 |
+| 3 | **PC software:** library, phase reports, export | P1 to P4 pass |
 | 4 | **Build guide and outside test** | three outside people build it; first release |
 | 5 | **Custom PCB** | prototype built and tested, corrected with the results of Milestone 1 |
 

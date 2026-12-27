@@ -9,7 +9,8 @@
 | | |
 |---|---|
 | Size | 70 × 44 mm, 4 layers, four holes for M2.5 screws |
-| Components | 25, plus the RP2040-Zero and two pin headers |
+| Components | 12, plus 26 resistors, the RP2040-Zero and three pin headers |
+| Part sizes | ordinary resistors and ceramic capacitors are 0805; no resistor networks |
 | Assembly | all small parts on the top side; the RP2040-Zero and headers by hand |
 | Range | three ranges, up to 2 A continuous; peaks readable to about 2.5 A (2.3 A at 1.8 V) |
 | Target supply | 1.8 to 5 V |
@@ -22,7 +23,8 @@ Both connectors are 2.54 mm pin headers, like those of the Nordic PPK2. Jumper w
 |---|---|---|
 | J1, right edge | GND, VIN | the target's power source: a battery or adjustable supply |
 | | VOUT, GND | the target |
-| J2, top edge | 0 to 7, G | digital outputs of the target, **3.3 V only** |
+| J2 INPUTS, top edge | 0 to 7, G | signals from the target, **3.3 V only** |
+| J3 OUTPUTS, top edge | 0 to 3, G | buttons and mode pins of the target, **3.3 V only**: [how to use them](../../docs/plan.md#digital-outputs) |
 | USB-C | | the PC |
 
 **Connect USB before the supply.** Without USB the range switches are off, and the target is fed through about 101 Ω.
@@ -35,24 +37,25 @@ Both connectors are 2.54 mm pin headers, like those of the Nordic PPK2. Jumper w
 
 ![Schematic](../../docs/img/pcb-schematic.png)
 
-The perfboard version has 20 components. The PCB has 25, for these reasons:
+The PCB differs from the perfboard version as follows:
 
 | Difference from the perfboard | Components |
 |---|---|
 | R11, R12, C5 and R13, C4: noise filters at the sensor's inputs and supply | +5 |
 | R9, R10: I2C pull-ups, which the sensor module contains | +2 |
-| RN1 and RN2 instead of one large resistor network | +1 |
-| RN3 replaces three separate resistors and adds the comparator's pull-up | −2 |
+| R14: comparator pull-up, instead of the one inside the RP2040 | +1 |
 | Q3 contains both gate drivers | −1 |
 
-C3 is 220 µF instead of 10 µF, to smooth the supply before the measurement.
+C3 is 220 µF instead of 10 µF, to smooth the supply before the measurement. It is a tantalum capacitor.
+
+**R1 is the only resistor that is not 0805.** It carries the target's full current and needs size 2512.
 
 ## Low-noise layout
 
 | Measure | Purpose |
 |---|---|
 | Two inner layers of solid ground with no tracks | shield the sensor and give every signal a short return path |
-| Digital parts on the left, measurement on the right | the RP2040-Zero's signals stay away from the sensor |
+| Digital parts on the left, measurement on the right | the RP2040-Zero's signals stay away from the sensor. The tracks to J3 pass above the measuring area |
 | Target current on wide copper areas, only at the right edge | ground current of the target does not flow under the sensor |
 | Separate sense tracks from R1 and Q1 (Kelvin connection) | the voltage drop in the copper of the current path is not measured |
 | R11, R12 (10 Ω) and C5 (1 µF) at the sensor inputs | low-pass filter at about 8 kHz against fast interference |
@@ -84,7 +87,7 @@ The layout keeps outside interference away. It does not reduce the noise of the 
 `python3 check.py` reports no errors. It confirms:
 
 - KiCad's design rules, with no missing connections
-- the same nets in the schematic and on the board, for all 127 pins
+- the same nets in the schematic and on the board, for all 140 pins
 - copper at least 2 mm wide along the whole current path
 - the low-noise rules: solid inner ground, no digital tracks in the sensing area, separate sense tracks
 

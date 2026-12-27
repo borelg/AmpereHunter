@@ -18,7 +18,7 @@ SCHEMATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hard
 SOURCE = 0.05                  # ohm: supply and its wires (assumption)
 FUSE = (.015, .047)            # ohm: F1, new to after a trip (Littelfuse 1812L260)
 UNITS = {"k": 1e3, "u": 1e-6, "n": 1e-9, "p": 1e-12}
-PACKS = {"RN3": {"R5": (1, 8), "R8": (2, 7), "R14": (3, 6), "R4": (4, 5)}}     # R14: comparator pull-up
+SERIES = {f"R{i}" for i in range(15, 27)}      # of the logic inputs and digital outputs: not part of the measurement
 
 
 @functools.cache
@@ -38,8 +38,8 @@ def netlist():
 
 
 def number(text):
-    """'0.05R 1%' -> 0.05, '4x10k' -> 10000, '220uF 10V' -> 0.00022"""
-    value, unit = re.match(r"(?:\dx)?([\d.]+)([kunpR]?)", text).groups()
+    """'0.05R 1%' -> 0.05, '10k' -> 10000, '220uF 10V' -> 0.00022"""
+    value, unit = re.match(r"([\d.]+)([kunpR]?)", text).groups()
     return float(value) * UNITS.get(unit, 1)
 
 
@@ -52,8 +52,8 @@ class Parts:
         self.supply, self.perfboard = supply, perfboard
         self.temperature = 25 if seed is None else rng.choice((0, 25, 50))
         self.resistor = {r: 1 + spread(-.01, .01) for r in ("R1", "R2", "R3", "R6", "R7")}
-        # 10 uF 16 V ceramic: tolerance 20 %, and up to about 30 % lost at 5 V (assumption)
-        self.c1 = spread(.8, 1.2) * (1 - .3 * supply / 5 * (1 if seed is None else rng.uniform(.5, 1)))
+        # 10 uF 16 V ceramic: tolerance 20 %, and up to about half lost at 5 V in size 0805 (assumption)
+        self.c1 = spread(.8, 1.2) * (1 - .5 * supply / 5 * (1 if seed is None else rng.uniform(.5, 1)))
         self.offset = spread(-8e-3, 8e-3)              # V, U2, datasheet limits
         self.hysteresis = 4.2e-3 if seed is None else rng.uniform(1.2e-3, 14e-3)
         self.delay = 260e-9 * (1 if seed is None else rng.uniform(.7, 2))       # no maximum is specified
@@ -71,15 +71,13 @@ def build(parts, load="Iload out 0 8u", qh="0", qm="0", supply=None):
     pins, values = netlist()
     lines = [f".temp {parts.temperature}", f"Vt tj 0 {parts.temperature}", "V33 3v3 0 3.3", load,
              supply or f"Vs src 0 DC {parts.supply}", f"Rs src supply {SOURCE}"]
-    skipped = set(parts.missing) | {"A1", "J1", "J2", "D1", "U1", "RN1", "RN2", "R9", "R10"}
+    skipped = set(parts.missing) | {"A1", "J1", "J2", "D1", "U1", "J3", "R9", "R10"} | SERIES
     skipped |= {"C4", "C5", "R13"} if parts.perfboard else set()
     for ref, value in values.items():
         p = pins[ref]
         if ref in skipped:
             continue
-        if ref in PACKS:
-            lines += [f"{r} {p[a]} {p[b]} {number(value)}" for r, (a, b) in PACKS[ref].items()]
-        elif ref == "F1":
+        if ref == "F1":
             lines.append(f"RF1 {p[1]} {p[2]} {parts.fuse}")
         elif ref in ("R11", "R12") and parts.perfboard:
             lines.append(f"{ref} {p[1]} {p[2]} 1u")

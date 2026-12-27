@@ -16,7 +16,7 @@ import time
 
 LSB = 312.5e-9                     # V per step of the shunt reading
 FULL_SCALE = 0.16384               # V
-C1 = 8.5e-6                        # F, target-side capacitor: 10 uF, less the usual loss under voltage
+C1 = 7.5e-6                        # F, target-side capacitor: 10 uF, less the usual loss under voltage
 CONVERSION_US = (50, 84, 150, 280, 540, 1052, 2074, 4120)
 THRESHOLD = 1 / 101                # comparator threshold, as a share of the supply
 NOMINAL = {"L": 101.08, "M": 1.08, "H": 0.06}      # ohm, including the MOSFET

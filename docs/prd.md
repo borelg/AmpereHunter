@@ -1,10 +1,10 @@
 # Ampere Hunter v2: product requirements
 
-**Status:** version 1.4, 26 December 2026. The maximum current is now 2 A instead of 1 A. Since version 1.3, the target is always powered from an external source, and the built-in 3.3 V supply (S2) moved to a later release. Since version 1.2, logic inputs accept 3.3 V signals only. As in version 1.1, simplicity comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
+**Status:** version 1.5, 27 December 2026. New: four digital outputs that operate the target from a script (L3 to L5). Removed: the live plot (P5), because the profiler is used from scripts and the Python library lets anyone build one. Ordinary resistors no longer count towards the component limit (B4). Since version 1.4, the maximum current is 2 A instead of 1 A. Since version 1.3, the target is always powered from an external source, and the built-in 3.3 V supply (S2) moved to a later release. Since version 1.2, logic inputs accept 3.3 V signals only. As in version 1.1, simplicity comes before matching the PPK2: at most 20 components, about 1 µA sleep accuracy and 10 kSPS for current. Changes go through a pull request.
 
 ## Summary
 
-Ampere Hunter is an open-source power profiler that makers can build at home. It shows how much current an embedded device uses, and **what the device was doing at that moment**. It is one off-the-shelf development board plus a shield, controlled from a PC over USB.
+Ampere Hunter is an open-source power profiler that makers can build at home. It shows how much current an embedded device uses, and **what the device was doing at that moment**. It can also press the device's buttons and select its modes, so that a whole test runs from one script. It is one off-the-shelf development board plus a shield, controlled from a PC over USB.
 
 ## Problem
 
@@ -43,6 +43,12 @@ transmit       6     140 ms      120 mA    100 800 µC    94.0 %
 
 When firmware cannot be changed, phases can be separated by current level instead.
 
+**The script can also cause the phases.** Digital outputs connect to the target's inputs. The script presses a button, wakes the target or selects a test mode, and the capture shows what that cost:
+
+```text
+output 0 low 50      press the button on output 0 for 50 ms
+```
+
 ## Goals
 
 1. **Explain consumption by phase**, not only plot it.
@@ -56,7 +62,8 @@ When firmware cannot be changed, phases can be separated by current level instea
 - **Matching every PPK2 figure.** A simple build matters more than the last microampere.
 - **Wi-Fi or Bluetooth in the profiler.** A cable is simpler, and adds no radio noise.
 - **Mains, high voltage or charging current.** Outside the use case and unsafe for this design.
-- **A general-purpose logic analyzer.** The inputs mark phases; protocol decoding is not planned.
+- **A general-purpose logic analyzer or signal generator.** The inputs mark phases and the outputs switch slowly. Protocols and PWM are not planned.
+- **A graphical application.** Use is scripted.
 - **An adjustable supply inside the profiler.** External sources do this well and keep the shield simple.
 - **Requiring a bench power supply.** Not every maker has one, and it is not portable.
 - **Selling kits or assembled units.** Files only at first.
@@ -73,6 +80,9 @@ When firmware cannot be changed, phases can be separated by current level instea
 | M4 | Do not disturb the target | an ESP32 at 3.3 V goes from deep sleep to Wi-Fi transmission 1,000 times without a reset |
 | L1 | Read 8 logic inputs at 100 kSPS | 8 channels verified with 3.3 V signals |
 | L2 | Align logic and current | events match within 0.1 ms (one current sample) |
+| L3 | Drive 4 digital outputs from a script, also during a capture | each output can be low, high (3.3 V) or off (disconnected), and can return to its previous state after 1 ms to 60 s |
+| L4 | Record every output change with the data | the recorded time matches the pin within 0.1 ms, with no current sample lost |
+| L5 | Never disturb or supply the target through an output by accident | outputs are off after start-up and when the script ends; high is refused if the target supply is below 3 V |
 | S1 | Accept any clean DC source for the target, with no specific model required | 1.8 to 5 V, up to 2 A for 1 minute; M1 to M4 hold with every recommended source |
 | S3 | Recommend sources that are cheap and easy to find | at least two tested options sold by RS Italia or Amazon Italia: a battery, and a phone-sized adjustable supply that runs from a USB-C charger |
 | S4 | Switch target power from a script | power is fully cut even when the target and its supply are both connected to the PC |
@@ -82,9 +92,8 @@ When firmware cannot be changed, phases can be separated by current level instea
 | P2 | Report current by phase | splits by logic state or current threshold; reports count, duration, average, peak, charge and energy |
 | P3 | Support automated tests | a script can fail when a phase exceeds its charge limit |
 | P4 | Export open formats | CSV, plus a documented compact format |
-| P5 | Show a simple live plot | current and logic channels on one time axis |
 | B1 | One base board and one perfboard shield; through-hole parts and ready-made modules only | built from the guide with no custom PCB |
-| B4 | Few parts | at most 20 components on the shield, not counting connectors |
+| B4 | Few parts | at most 20 components on the shield, not counting connectors and ordinary resistors. No resistor networks; on a PCB, ordinary resistors and ceramic capacitors are size 0805 |
 | B2 | Cost and effort | ≤ €80 including the base board and VAT, without the external supply; built in one weekend |
 | B3 | Self-check and calibration without an oscilloscope | a guided script using a basic multimeter |
 | O1 | Everything open | code under MIT, hardware under CERN-OHL-P-2.0, documented USB protocol, free build tools, editable schematic |
@@ -102,7 +111,6 @@ When firmware cannot be changed, phases can be separated by current level instea
 - Other base boards. The firmware must keep board-specific code separate from the start.
 - Logic signals of 1.8 V, which need a level converter.
 - Finer sleep accuracy, using switched ranges.
-- A full graphical application.
 - Triggers that start a capture on a logic or current event.
 
 ## What success means
@@ -146,10 +154,10 @@ The adjustable options also need a USB-C charger.
 - **U1 decides the circuit.** A USB cable gives the target and the PC a shared ground, so the profiler must measure in the positive wire. See the [technical plan](plan.md).
 - **A normal USB cable also powers the target.** Current arriving that way is invisible to the profiler. The guide must provide a tested way to keep the data connection without USB power, and the software should warn when the target appears to be powered from elsewhere.
 - **Cost:** the current circuit is estimated at €54 before delivery. An Italian seller for some parts is not confirmed.
-- **Small adjustable supplies are electrically noisy.** They use switching converters, and [published ripple figures](https://www.elektormagazine.com/review/fnirsi-dps-150-portable-power-supply) depend on the charger. The shield needs an input filter, and each recommended model must be tested with it.
+- **Small adjustable supplies are electrically noisy.** They use switching converters, and [published ripple figures](https://www.elektormagazine.com/review/fnirsi-dps-150-portable-power-supply) depend on the charger. [Simulations](simulation-plan.md) show that a practical input filter would not help. Each recommended model must be tested.
 - **A supply's own "off" may not be enough.** Some models, such as the [DPS-150](https://github.com/nerdmaennchen/opendps150), only disconnect the negative wire, which a USB connection can bypass. This is why S4 requires a switch on the shield.
 - **Development boards can hide sleep current.** Espressif [warns](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-guides/current-consumption-measurement-modules.html) that board circuits keep drawing power when the chip sleeps. The guide must explain this.
-- **Logic wires can carry current** into or out of the target. Their effect must be measured and documented.
+- **Logic wires can carry current** into or out of the target. Their effect must be measured and documented. An output that is high can even supply a target that is switched off, and the profiler would not see that current. This is why L5 exists.
 
 The 1.5 µA limit in M1 suits the main use case. An ESP32 chip draws about 5 to 10 µA in deep sleep, so the result shows whether sleep is healthy and how much it matters. It does not resolve sub-microampere improvements.
 
@@ -157,7 +165,7 @@ The 1.5 µA limit in M1 suits the main use case. An ESP32 chip draws about 5 to 
 
 1. **Design the circuit** to match this document ([technical plan](plan.md)).
 2. **Prove the measurement** on the base board and a first perfboard shield (M1 to M4).
-3. **Add** target power control, logic inputs and phase reports.
+3. **Add** target power control, logic inputs, digital outputs and phase reports.
 4. **Outside build test** with 3 makers, then the first release.
 5. **Custom PCB option.**
 

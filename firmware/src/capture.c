@@ -26,6 +26,7 @@
 #define PIN_Q2         14
 #define PIN_Q1         15
 #define PIN_COMPARATOR 29
+#define PIN_OUTPUT     8		/* and the next three */
 
 /*
  * One frame covers 2.56 ms: 256 readings of the eight logic inputs, and the 30 or so current samples that
@@ -57,7 +58,7 @@ static bool armed;			/* the comparator may turn Q1 on */
 
 static struct ring_buf *output;
 static void (*on_frame)(void);
-static struct {
+static struct header {
 	uint8_t magic[2], type, count;
 	uint32_t number;
 } header = {.magic = {'A', 'H'}};
@@ -169,6 +170,58 @@ static void stop_logic(void)
 	}
 	dma_channel_abort(dma[0]);
 	dma_channel_abort(dma[1]);
+}
+
+/* --- Digital outputs --- */
+
+static enum output_state outputs[OUTPUTS];
+static bool recording;			/* frame_start is valid, and the stream has not ended */
+
+/* Off is high impedance, without pull resistors: the target does not notice the connection */
+static void set_output(int i, enum output_state state)
+{
+	static const gpio_flags_t flags[] = {
+		[OFF] = GPIO_INPUT, [LOW_LEVEL] = GPIO_OUTPUT_LOW, [HIGH_LEVEL] = GPIO_OUTPUT_HIGH};
+
+	gpio_pin_configure(pins, PIN_OUTPUT + i, flags[state]);
+	outputs[i] = state;
+}
+
+void capture_output(int i, enum output_state state)
+{
+	unsigned int key = irq_lock();
+
+	set_output(i, state);
+	if (!recording) {
+		irq_unlock(key);
+		return;
+	}
+
+	/* An event: the number is the logic reading at which it happened, the count holds all four states */
+	struct header event = {.magic = {'A', 'H'}, .type = 2, .number = header.number * FRAME_LOGIC +
+			       (timer_hw->timerawl - frame_start) / LOGIC_US};
+	bool sent = false;
+
+	for (int k = 0; k < OUTPUTS; k++) {
+		event.count |= outputs[k] << 2 * k;
+	}
+	for (int tries = 0; !sent && recording && tries < 100; tries++) {	/* a full buffer empties within 1 s */
+		sent = ring_buf_space_get(output) >= sizeof(event);
+		if (sent) {
+			ring_buf_put(output, (uint8_t *)&event, sizeof(event));
+		} else {
+			irq_unlock(key);
+			k_msleep(10);
+			key = irq_lock();
+		}
+	}
+	lost += !sent;
+	irq_unlock(key);
+}
+
+enum output_state capture_output_state(int i)
+{
+	return outputs[i];
 }
 
 /* --- Samples --- */
@@ -284,6 +337,9 @@ void capture_init(void)
 	start_trip_program();
 	prepare_logic();
 	capture_inputs(0xff);
+	for (int i = 0; i < OUTPUTS; i++) {
+		set_output(i, OFF);
+	}
 
 	gpio_pin_configure_dt(&alert, GPIO_INPUT | GPIO_PULL_UP);
 	gpio_init_callback(&callback, on_alert, BIT(alert.pin));
@@ -335,6 +391,7 @@ int capture_start(const struct calibration *cal, int32_t supply_uv, enum range l
 	}
 	if (output) {
 		start_logic();
+		recording = true;
 	}
 	/* From here on, on_alert() owns the bus */
 	i2c1_hw->intr_mask = 0;
@@ -344,6 +401,7 @@ int capture_start(const struct calibration *cal, int32_t supply_uv, enum range l
 
 uint32_t capture_stop(void)
 {
+	recording = false;
 	gpio_pin_interrupt_configure_dt(&alert, GPIO_INT_DISABLE);
 	k_busy_wait(100);				/* the last reading */
 	(void)collect(&(bool){0});

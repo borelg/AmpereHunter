@@ -12,7 +12,7 @@
 
 #include "capture.h"
 
-#define VERSION "0.2.0"
+#define VERSION "0.3.0"
 
 static const struct device *const usb = DEVICE_DT_GET(DT_NODELABEL(usb_serial));
 static const char *const names[RANGES] = {"high", "medium", "fine"};
@@ -204,19 +204,60 @@ static void calibrate(enum range range, int64_t na, int seconds)
 	reply("{\"ok\":true,\"range\":\"%s\",\"uohm\":%d}\n", names[range], cal.ohms[range]);
 }
 
+/* --- Digital outputs --- */
+
+#define LOWEST_FOR_HIGH 3000000		/* uV. Below, 3.3 V would feed the target through its input */
+
+static const char *const states[] = {"off", "low", "high"};
+static int32_t supply_at_start;
+static enum output_state after_pulse[OUTPUTS];
+static struct k_work_delayable pulse[OUTPUTS];
+
+static void end_pulse(struct k_work *work)
+{
+	int i = k_work_delayable_from_work(work) - pulse;
+
+	capture_output(i, after_pulse[i]);
+}
+
+static void set_output(int i, enum output_state state, int ms)
+{
+	struct k_work_sync sync;
+
+	/* A second pulse during the first one ends in the state before both */
+	if (!k_work_cancel_delayable_sync(&pulse[i], &sync)) {
+		after_pulse[i] = capture_output_state(i);
+	}
+	capture_output(i, state);
+	if (ms) {
+		k_work_schedule(&pulse[i], K_MSEC(ms));
+	}
+}
+
+static void outputs_off(void)
+{
+	for (int i = 0; i < OUTPUTS; i++) {
+		if (capture_output_state(i) != OFF || k_work_delayable_is_pending(&pulse[i])) {
+			set_output(i, OFF, 0);
+		}
+	}
+}
+
 /* --- Commands --- */
 
 static void info(int32_t supply)
 {
 	bool calibrated = load();
 
-	/* Until a wake-up is noticed, C1 feeds the target: 8.5 uF at 1/101 of the supply */
+	/* Until a wake-up is noticed, C1 feeds the target: 7.5 uF, typical at 3.3 V, at 1/101 of the supply */
 	reply("{\"ok\":true,\"firmware\":\"" VERSION "\",\"supply_uv\":%d,\"range\":\"%s\",\"lowest\":\"%s\","
 	      "\"calibrated\":%s,\"uohm\":[%d,%d,%d],\"offset_pv\":%d,\"leak_pa\":%d,\"wake_charge_pc\":%d,"
-	      "\"lsb_pv\":312500,\"logic_us\":10}\n",
+	      "\"lsb_pv\":312500,\"logic_us\":10,\"outputs\":[\"%s\",\"%s\",\"%s\",\"%s\"]}\n",
 	      supply, locked ? names[lowest] : "auto", names[lowest], calibrated ? "true" : "false",
 	      cal.ohms[HIGH], cal.ohms[MEDIUM], cal.ohms[FINE], cal.offset, cal.leak,
-	      (int32_t)(supply * 85LL / 1010));
+	      (int32_t)(supply * 75LL / 1010),
+	      states[capture_output_state(0)], states[capture_output_state(1)],
+	      states[capture_output_state(2)], states[capture_output_state(3)]);
 }
 
 static void start(void)
@@ -228,6 +269,7 @@ static void start(void)
 		return;
 	}
 	info(supply);
+	supply_at_start = supply;
 	streaming = true;
 	if (capture_start(&cal, supply, lowest, locked, &output, send_output)) {
 		streaming = false;
@@ -268,10 +310,36 @@ static int64_t number(const char *word, int64_t smallest, int64_t largest, int64
 	return *end || value < smallest || value > largest ? -1 : value;
 }
 
+/* "output 0 low 50", "output off". Returns NULL or what is wrong */
+static const char *run_output(char **words)
+{
+	int64_t i = number(words[1], 0, OUTPUTS - 1, -1), ms = number(words[3], 1, 60000, 0);
+	int state = -1;
+
+	if (words[1] && strcmp(words[1], "off") == 0 && !words[2]) {
+		outputs_off();
+		return NULL;
+	}
+	for (int k = 0; words[2] && k < ARRAY_SIZE(states); k++) {
+		if (strcmp(words[2], states[k]) == 0) {
+			state = k;
+		}
+	}
+	if (i < 0 || state < 0 || ms < 0) {
+		return "use: output <0 to 3> <off, low or high> [1 to 60000 ms], or: output off";
+	}
+	if (state == HIGH_LEVEL && (streaming ? supply_at_start : capture_supply()) < LOWEST_FOR_HIGH) {
+		return "high needs a target supply of at least 3 V: use low and off";
+	}
+	set_output(i, state, ms);
+	return NULL;
+}
+
 static void run(char *text)
 {
 	char *rest, *words[4] = {0};
-	uint32_t lost = stop();				/* any command ends a stream */
+	const char *wrong = NULL;
+	bool is_output;
 
 	for (int i = 0; i < 4; i++) {
 		words[i] = strtok_r(i ? NULL : text, " ", &rest);
@@ -279,13 +347,28 @@ static void run(char *text)
 	if (!words[0]) {
 		return;
 	}
-	if (!sensor_found) {
+	if (!sensor_found && !streaming) {
 		sensor_found = capture_init_sensor() == 0;	/* it may have been connected since */
 	}
+	is_output = strcmp(words[0], "output") == 0;
+	if (is_output) {
+		wrong = run_output(words);
+		if (streaming && !wrong) {
+			return;				/* the stream itself confirms it */
+		}
+	}
+
+	uint32_t lost = stop();				/* any other command ends a stream */
 
 	int range = find_range(words[1]);
 
-	if (strcmp(words[0], "stop") == 0) {
+	if (is_output) {
+		if (wrong) {
+			fail(wrong);
+		} else {
+			reply("{\"ok\":true}\n");
+		}
+	} else if (strcmp(words[0], "stop") == 0) {
 		reply("{\"ok\":true,\"lost_frames\":%u}\n", lost);
 	} else if (strcmp(words[0], "range") == 0 && range >= 0) {
 		locked = true;
@@ -333,12 +416,15 @@ int main(void)
 	uint32_t before = 0, terminal = 0;
 
 	capture_init();
+	for (int i = 0; i < OUTPUTS; i++) {
+		k_work_init_delayable(&pulse[i], end_pulse);
+	}
 	load();
 	uart_irq_callback_set(usb, on_usb);
 	uart_irq_rx_enable(usb);
 
 	while (true) {
-		if (k_msgq_get(&lines, &line, streaming ? K_MSEC(100) : K_FOREVER) == 0) {
+		if (k_msgq_get(&lines, &line, K_MSEC(100)) == 0) {
 			before = 0;
 			run(line.text);
 			continue;
@@ -349,7 +435,8 @@ int main(void)
 		uart_line_ctrl_get(usb, UART_LINE_CTRL_DTR, &terminal);
 		if (was && !terminal) {				/* the program on the PC has gone */
 			stop();
-		} else if (now == before) {
+			outputs_off();
+		} else if (streaming && now == before) {
 			stop();
 			fail("the sensor stopped: check its wiring, including the ready signal (GP28)");
 		}

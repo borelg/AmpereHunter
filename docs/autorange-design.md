@@ -67,11 +67,12 @@ The limits of L and M are for a 3.3 V supply. They scale with the supply voltage
 | C2 | 100 nF | next to U2 |
 | F1 | 2.5 A resettable fuse | see [limits of the protection](plan.md#connecting-the-target) |
 | D1 | P6KE6.8A | against reversed wires and excess voltage |
-| RN1 | 8 × 1 kΩ | logic inputs |
+| R15 to R22 | 1 kΩ | in series with the logic inputs |
+| R23 to R26 | 1 kΩ | in series with the digital outputs |
 
-That is 20 parts beside the RP2040-Zero, the most the requirements allow. The [PCB](../hardware/pcb/README.md) has 25, because it uses the bare sensor chip and adds noise filters.
+That is 12 parts beside the RP2040-Zero, connectors and 19 ordinary resistors. The PCB [differs slightly](../hardware/pcb/README.md#circuit), because it uses the bare sensor chip and adds noise filters. R9 to R14 exist only there.
 
-**Pins:** GP26 SDA, GP27 SCL, GP28 ALERT, GP29 comparator, GP15 Q1, GP14 Q2, GP0 to GP7 logic. The rest are free. GP28 is for the [final firmware](../firmware/README.md); the bench program does not use it.
+**Pins:** GP26 SDA, GP27 SCL, GP28 ALERT, GP29 comparator, GP15 Q1, GP14 Q2, GP0 to GP7 logic inputs, GP8 to GP11 digital outputs. The rest are free. GP28 is for the [final firmware](../firmware/README.md); the bench program does not use it.
 
 ### Rules for wiring
 
@@ -131,7 +132,7 @@ The bench test answers three questions before a PCB is ordered: is the noise as 
 
 ### Parts
 
-**Build the [perfboard version](plan.md#perfboard-version).** RN1 can wait. You also need:
+**Build the [perfboard version](plan.md#perfboard-version).** R15 to R26 can wait. You also need:
 
 - Load resistors: 330 kΩ, 22 kΩ, 15 kΩ, 6.8 kΩ, 3.3 kΩ, 330 Ω, 180 Ω, 100 Ω 0.5 W, 82 Ω 0.5 W, 10 Ω 5 W
 - A second 3.3 V source for steps 10 to 12, when the PPK2 is used as a meter: a battery or a supply with a current limit
