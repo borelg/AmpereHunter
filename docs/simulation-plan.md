@@ -1,6 +1,6 @@
 # Simulation pipeline: plan
 
-**Status:** proposal, not built. It checks the [auto-ranging circuit](autorange-design.md) without hardware. GitHub runs it on every change and shows the result in the pull request, readable on a phone.
+**Status:** [stages 1 and 2](#stages) are done; stages 3 to 6 are not built yet. The pipeline checks the [auto-ranging circuit](autorange-design.md) without hardware. GitHub runs it on every change and shows the result in the pull request, readable on a phone.
 
 ## What it can and cannot prove
 
@@ -52,12 +52,12 @@ KiCad schematic ──► ngspice ──► sensor model ──► range logic �
 | Block | Model | Trust |
 |---|---|---|
 | Resistors, capacitors | value, tolerance, temperature, thermal noise, capacitor loss with voltage | high |
-| Q1, Q2 | manufacturers' SPICE files, checked against datasheet curves | good; weaker at 1.8 V |
-| U2 | TI's PSpice file if ngspice accepts it, otherwise our own model from the datasheet | medium |
-| INA228 | our own model; no SPICE file was found. Noise, offset, drift, averaging and step size from the datasheet | medium; low-frequency noise is an assumption |
+| Q1, Q2 | manufacturers' SPICE files, checked against datasheet values | good; Q1 at 1.8 V is near its maximum resistance, so pessimistic |
+| U2 | TI's PSpice file, with typical values | good; offset and hysteresis limits must be added |
+| INA228 | our own model; no SPICE file was found. Noise, offset, drift, averaging and step size from the datasheet | medium; the noise table covers averages up to 4 s |
 | Supply | battery, laboratory supply, small switching supply | low: ripple values are assumptions, so a range is tested |
 | Board | copper and wire resistance | medium; radio interference is not modelled |
-| RP2040-Zero | [rp2040js](https://github.com/wokwi/rp2040js) emulator (MIT) running the real program | good for logic; timing must be verified |
+| RP2040-Zero | [rp2040js](https://github.com/wokwi/rp2040js) emulator (MIT) running the real program | good for logic; program speed is optimistic, because delays of the flash memory are not modelled |
 
 Manufacturers' files are downloaded during the run and not stored here, unless their license allows it.
 
@@ -94,8 +94,8 @@ A simulator that always passes is worthless, so each run also checks that:
 
 | # | Work | Done when |
 |---|---|---|
-| 1 | **Check the unknowns:** manufacturers' files in ngspice, the bench program in the emulator, a workflow running on GitHub | each works, or its replacement is chosen |
-| 2 | **Automatic checks** of what exists: schematic, PCB, layout, range logic, current simulations | every push shows pass or fail |
+| 1 | **Check the unknowns:** manufacturers' files in ngspice, the bench program in the emulator, a workflow running on GitHub | done, see below |
+| 2 | **Automatic checks** of what exists: schematic, PCB, layout, range logic, current simulations | done |
 | 3 | **Circuit:** simulation generated from the schematic; wake-up, stability, power, tolerances | T1 to T4 reported |
 | 4 | **Noise and accuracy:** all sources together, supply ripple included | N1 to N4, A1 and A2 reported; **you decide whether to add a filter** |
 | 5 | **Program in the loop:** the bench program controls the simulated circuit | F1 passes; the bench steps that need no PPK2 or oscilloscope are rehearsed |
@@ -103,11 +103,37 @@ A simulator that always passes is worthless, so each run also checks that:
 
 Stage 4 comes before the program because its result can change the circuit.
 
-**F2 needs the final firmware,** which does not exist yet. The bench program is slower by design, at about 1,850 samples per second. The same emulator then tests the final firmware as it is written.
+**F2 needs the final firmware,** which does not exist yet. The same emulator then tests the final firmware as it is written.
+
+### Results of stages 1 and 2
+
+| Checked | Result |
+|---|---|
+| FDS4465, DMP2035U and TLV7021 models | run in ngspice and agree with the datasheets |
+| Bench program on the emulated RP2040 | runs unchanged, in all three ranges |
+| Comparator to Q1's gate signal | 0.02 µs; limit 2 µs |
+| Schematic, PCB and perfboard | same circuit; 9 of 9 deliberate faults are caught |
+| Published figures | reproduced, with a clean supply and simplified models |
+
+The work also led to three corrections:
+
+- **The emulator ran the programmable I/O on a separate clock.** Both now advance together. Without this, reaction times were meaningless.
+- **The bench program skips about one conversion in ten,** because MicroPython is slow. Averages stay correct, because the program measures the elapsed time. The final firmware must not skip any.
+- **The INA228 datasheet contradicts itself** on when the "conversion ready" flag clears. The bench program now sets the ALATCH bit, which works in both cases.
 
 ## Running it
 
-- **On every push:** a short version, aiming for less than 5 minutes.
+```
+python3 hardware/test_perfboard.py        # needs KiCad 7
+python3 hardware/pcb/test_check.py        # needs KiCad 7
+python3 bench/test_autorange_bench.py
+python3 sim/test_published_figures.py     # needs ngspice
+python3 sim/downloads.py                  # models and MicroPython, needed by the next two
+python3 sim/test_models.py                # needs ngspice
+cd sim/emulator && npm ci && npm test     # needs Node.js
+```
+
+- **On every push to a pull request:** a short version, aiming for less than 5 minutes.
 - **Every night and on request:** the full set of tolerances. GitHub allows this only once the workflow is on the main branch, so after the pull request is merged.
 - **Cost:** none. GitHub's standard machines are [free for public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 
@@ -115,7 +141,7 @@ Stage 4 comes before the program because its result can change the circuit.
 
 | Risk | Response |
 |---|---|
-| A manufacturer's file does not run in ngspice | own model, checked against datasheet curves |
-| The emulator's I2C or programmable I/O is inaccurate | verify against the RP2040 datasheet; otherwise run the range logic directly, as today |
-| The INA228 behaves worse than its datasheet at low frequency | test several assumptions and publish how the result depends on them |
+| A download disappears or changes | checksums stop the run; the last good copy is cached for a while |
+| The emulator is inaccurate in another way | reaction times are checked against the RP2040 datasheet where they matter |
+| The INA228 behaves worse than its datasheet | test several assumptions and publish how the result depends on them |
 | Results look more certain than they are | every report names its assumptions; bench measurements later replace them |

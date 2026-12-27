@@ -45,3 +45,31 @@ jobs:
       - name: Published figures
         if: always()
         run: python3 sim/test_published_figures.py -v
+
+  models:
+    name: Part models and emulated RP2040
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install ngspice
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends ngspice
+      - uses: actions/cache@v5
+        with:
+          path: sim/downloads
+          key: downloads-${{ hashFiles('sim/downloads.py') }}
+      - name: Download models, MicroPython and boot ROM
+        run: python3 sim/downloads.py
+      - name: Manufacturers' models against datasheets
+        run: python3 sim/test_models.py -v
+      - name: Bench program on an emulated RP2040
+        if: always()
+        working-directory: sim/emulator
+        run: |
+          npm ci
+          npm test

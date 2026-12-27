@@ -165,6 +165,7 @@ if rp2:
         def speed(self, conversion):
             self.conversion_code = conversion
             self.write(0x00, 0x0000)                       # +-163.84 mV range
+            self.write(0x0B, 0x8001)                       # ALATCH: reading clears the ready flag
             self.write(0x01, 0xA000 | conversion << 6)     # shunt only, continuous
             self.last = time.ticks_us()
 
