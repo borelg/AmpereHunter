@@ -9,3 +9,4 @@ node_modules/
 .ruff_cache/
 .hypothesis/
 dist/
+*.snap

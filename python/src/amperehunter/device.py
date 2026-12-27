@@ -3,6 +3,7 @@
 import contextlib
 import datetime as dt
 import json
+import os
 import tempfile
 import threading
 import time
@@ -42,12 +43,23 @@ class Port(Protocol):
 
 def find_ports() -> list[str]:
     """Return the serial ports of all connected devices."""
+    try:
+        listed = list_ports.comports()
+    except TypeError:  # pyserial, if it must not read the IDs
+        raise DeviceNotFoundError(
+            _snap_hint() or "this system hides which USB devices are connected: name the port, such as /dev/ttyACM0"
+        ) from None
     # Windows does not show the product name
     return sorted(
-        port.device
-        for port in list_ports.comports()
-        if (port.vid, port.pid) in USB_IDS and PRODUCT in (port.product or PRODUCT)
+        port.device for port in listed if (port.vid, port.pid) in USB_IDS and PRODUCT in (port.product or PRODUCT)
     )
+
+
+def _snap_hint() -> str:
+    """Say how to allow USB, if this runs as a snap."""
+    if os.environ.get("SNAP_NAME") != "amperehunter":
+        return ""
+    return "the snap needs access to USB. Allow it once: sudo snap connect amperehunter:raw-usb"
 
 
 def open_port(name: str | None) -> Port:
@@ -65,6 +77,8 @@ def open_port(name: str | None) -> Port:
         reason = str(error)
         if "ermission" in reason or "denied" in reason or "lock" in reason:
             reason += ". Another program may be using it. On Linux, your user must be in the group dialout"
+            if hint := _snap_hint():
+                reason += f", and {hint}"
         raise DeviceNotFoundError(f"cannot open {name}: {reason}") from error
     with contextlib.suppress(AttributeError, serial.SerialException):
         port.set_buffer_size(rx_size=1 << 20)  # Windows only: 7 s

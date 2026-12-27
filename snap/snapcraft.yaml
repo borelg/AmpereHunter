@@ -1,0 +1,36 @@
+name: amperehunter
+base: core24
+title: Ampere Hunter
+summary: Record and analyse the current of embedded devices
+description: |
+  Command line and terminal interface of the Ampere Hunter, an open-source power profiler.
+
+  Try it without a device: amperehunter tui --demo
+
+  To use a device, allow access to USB once: sudo snap connect amperehunter:raw-usb
+license: MIT
+website: https://github.com/borelg/AmpereHunter
+source-code: https://github.com/borelg/AmpereHunter
+issues: https://github.com/borelg/AmpereHunter/issues
+adopt-info: amperehunter
+grade: devel  # not tested on real hardware yet
+confinement: strict
+platforms:
+  amd64:
+
+apps:
+  amperehunter:
+    command: bin/amperehunter
+    plugs:
+      - home
+      - removable-media
+      - raw-usb  # serial-port does not exist on a normal Linux desktop
+
+parts:
+  amperehunter:
+    plugin: python
+    source: python
+    python-packages: ['.[tui]']
+    override-pull: |
+      craftctl default
+      craftctl set version="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)"

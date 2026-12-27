@@ -328,3 +328,17 @@ def test_demo():
     with AmpereHunter(demo=True) as meter:
         assert meter.info().firmware == "simulated"
         assert meter.record(0.1).phases().total.average == pytest.approx(8e-6, abs=1e-6)
+
+
+def test_no_access_to_usb(monkeypatch):
+    """As in the snap before it is connected."""
+
+    def comports():
+        raise TypeError("int() argument must be a string")
+
+    monkeypatch.setattr(device.list_ports, "comports", comports)
+    with pytest.raises(DeviceNotFoundError, match="name the port"):
+        AmpereHunter()
+    monkeypatch.setenv("SNAP_NAME", "amperehunter")
+    with pytest.raises(DeviceNotFoundError, match="snap connect amperehunter:raw-usb"):
+        AmpereHunter()
