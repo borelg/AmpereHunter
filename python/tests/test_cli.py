@@ -114,10 +114,12 @@ def test_lost_data(run, folder):
     assert "gap" in run("export", "a", "--every", "1ms").err
 
 
-def test_press(run, fast):
+def test_press(run, fast, folder):
+    # The first phase that fits wins, and a slow computer may press during the sensor phase. So use no other phase
+    (folder / "ampere.toml").write_text("[phases]\nbutton = { input = 2 }")
     result = json.loads(run("record", "0.1s", "--demo", "--press", "0", "--json").out)
-    assert result["phases"][2]["name"] == "button"
-    assert result["phases"][2]["count"] == 1
+    assert result["phases"][0]["name"] == "button"
+    assert result["phases"][0]["count"] == 1
     run("record", "0.1s", "--demo", "--press", "4", code=2)
 
 
