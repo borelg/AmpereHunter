@@ -134,6 +134,13 @@ table{border-collapse:collapse;width:100%;margin-bottom:1em;font-size:16px}td,th
 <section id="calibrate"><h2>Calibrate it once</h2><p>Raise the current limit to 0.5 A, run <code>amperehunter tui</code> and press <code>c</code>. The program guides you through the three resistors. The 10 Ω resistor gets hot.</p>
 <img src="img/build/calibrate.png" width="1500" height="957" loading="lazy" alt="Calibration in the terminal interface"></section>
 
+<section id="frame" data-path="pcb"><h2>Print the frame</h2><p>The frame is optional. It keeps the solder joints off the table and leaves the board visible.</p>
+<img src="img/frame-parts.jpg" width="1000" height="900" loading="lazy" alt="Upper ring, board, lower ring and four screws">
+<p style="margin-top:1em"><a class="button" href="https://github.com/borelg/AmpereHunter/raw/master/hardware/enclosure/ampere_hunter_frame_bottom.stl">Download the lower ring (STL)</a></p>
+<p><a class="button" href="https://github.com/borelg/AmpereHunter/raw/master/hardware/enclosure/ampere_hunter_frame_top.stl">Download the upper ring (STL)</a></p>
+<p class="note">The frame has not been printed yet. Print the lower ring first and try one screw.</p>
+<ol><li>Print both files as they are, in PETG or ABS: 0.2 mm layers, 4 walls, no supports. Do not use carbon-filled filament, because it can conduct.</li><li>Unplug everything. Lay the board on the lower ring, with its pins in the four holes. Do not drill the board.</li><li>Put the upper ring on top and drive in four M3 × 10 mm screws. They cut their own thread. Stop when the heads touch.</li></ol>
+<img src="img/frame.jpg" width="1300" height="870" loading="lazy" alt="The assembled frame around the board"></section>
 <section id="measure"><h2>Take the first measurement</h2>
 <img data-path="perf" src="img/build/connect.jpg" width="1500" height="1067" loading="lazy" alt="Supply, device and USB connected to the perfboard version">
 <img data-path="pcb" src="img/build/connect-pcb.jpg" width="1500" height="1067" loading="lazy" alt="Supply, device and USB connected to the PCB version">
