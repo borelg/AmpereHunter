@@ -28,6 +28,9 @@ jobs:
           sudo apt-get install -yq --no-install-recommends kicad kicad-footprints kicad-symbols ngspice
       - name: Perfboard against schematic
         run: /usr/bin/python3 hardware/test_perfboard.py -v
+      - name: Printed frame against PCB
+        if: always()
+        run: /usr/bin/python3 hardware/test_enclosure.py -v
       - name: PCB against schematic, design rules and low-noise rules
         if: always()
         run: /usr/bin/python3 hardware/pcb/test_check.py -v

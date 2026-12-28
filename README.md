@@ -37,7 +37,7 @@ Calculated and simulated, not yet measured on hardware.
 | Version | What it is |
 |---|---|
 | Perfboard | wired by hand, mostly through-hole parts, about €62 |
-| Custom PCB | 70 × 44 mm, surface-mount parts. **[Download the PCB files](https://github.com/borelg/AmpereHunter/raw/master/hardware/pcb/ampere_hunter_gerbers.zip)** (Gerber, ZIP) or open the [KiCad project](hardware/pcb) |
+| Custom PCB | 70 × 44 mm, surface-mount parts. **[Download the PCB files](https://github.com/borelg/AmpereHunter/raw/master/hardware/pcb/ampere_hunter_gerbers.zip)** (Gerber, ZIP) or open the [KiCad project](hardware/pcb). A [3D-printed frame](hardware/enclosure) is optional |
 
 ## Use it
 
